@@ -1,0 +1,35 @@
+{
+  "name": "frontend",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "vitest run --pool=threads --maxWorkers=1",
+    "build": "vite build && node build-runtime.mjs",
+    "check": "svelte-check",
+    "runtime": "node check-runtime.mjs",
+    "browser:install": "playwright install chromium --only-shell"
+  },
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@sveltejs/vite-plugin-svelte": "^5.1.1",
+    "@testing-library/svelte": "^5.4.2",
+    "codemirror": "^6.0.2",
+    "jsdom": "^26.1.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
+    "pyodide": "^0.27.7",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  },
+  "private": true
+}

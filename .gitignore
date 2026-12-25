@@ -1,0 +1,14 @@
+.tools/
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+data/*
+frontend/public/runtime/pyodide*
+frontend/public/runtime/python_stdlib.zip
+.ruff_cache/
+
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,18 @@
+{
+  "name": "dsacoach",
+  "private": true,
+  "engines": {
+    "node": ">=22",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "setup": "uv sync --locked && npm --prefix frontend ci --include=dev --no-audit --no-fund && npm run build",
+    "build": "npm --prefix frontend run build",
+    "start": "uv run --offline --no-sync python run.py",
+    "test": "uv run --locked pytest -q && npm --prefix frontend run check && npm --prefix frontend test && npm --prefix frontend run runtime",
+    "lint": "uv run --locked ruff check . && uv run --locked ruff format --check .",
+    "browser": "uv run --locked node frontend/browser.mjs",
+    "course": "uv run --locked python curriculum/build.py",
+    "browser:install": "npm --prefix frontend run browser:install"
+  }
+}

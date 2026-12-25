@@ -1,0 +1,185 @@
+import json
+import os
+from pathlib import Path
+from threading import Lock
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from pydantic import BaseModel, Field
+
+from backend import assessment
+from backend.assessment import (
+    Assessment,
+    CodeFeedback,
+    GradedCode,
+    GradedTrace,
+    TraceFeedback,
+)
+from backend.history import HistoryStore
+from backend.runtime import DIST, LOCAL_HOSTS, ROOT, Assets
+from curriculum.formatting import format_python
+
+store = HistoryStore(Path(os.getenv("COACH_DB", ROOT / "data/coach.sqlite")))
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
+course = json.loads((ROOT / "curriculum/course.json").read_text(encoding="utf-8"))
+
+
+class Event(BaseModel):
+    unit: int = Field(ge=0, lt=len(course))
+    step: int = Field(ge=0, le=4)
+    result: Literal["pass", "help", "miss", "note"]
+    time: int = Field(ge=0, le=4102444800000)
+    answer: str = Field(max_length=100000)
+    traceIndex: int | None = Field(default=None, ge=0)
+    assessment: (
+        Assessment | GradedCode | GradedTrace | CodeFeedback | TraceFeedback | None
+    ) = None
+
+
+class Backup(BaseModel):
+    version: Literal[1]
+    events: list[Event]
+
+
+@app.middleware("http")
+async def local(request: Request, call_next):
+    if request.method != "GET" and (
+        request.headers.get("content-type") != "application/json"
+        or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+    ):
+        from fastapi.responses import Response
+
+        return Response(status_code=403)
+    response = await call_next(request)
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    return response
+
+
+class Draft(BaseModel):
+    code: str = Field(max_length=100000)
+
+
+@app.post("/api/format")
+def format_draft(draft: Draft):
+    return {"code": format_python(draft.code)}
+
+
+@app.get("/api/course")
+def lessons():
+    return course
+
+
+@app.get("/api/history")
+def history():
+    return {"version": 1, "events": store.read()}
+
+
+@app.post("/api/history")
+def record(event: Event):
+    store.append(event.model_dump_json(exclude_none=True))
+    return True
+
+
+@app.put("/api/history")
+def restore(backup: Backup):
+    store.replace(e.model_dump_json(exclude_none=True) for e in backup.events)
+    return True
+
+
+review_lock = Lock()
+
+
+@app.get("/api/assessment/status")
+def assessment_status():
+    return assessment.status()
+
+
+@app.post("/api/assessment/code")
+def grade_draft(item: assessment.CodeDraft) -> GradedCode:
+    """Preview a grade without creating a submission or altering progress."""
+    if item.unit >= len(course) or not item.answer.strip():
+        raise HTTPException(422, "Choose a lesson and enter code.")
+    if not review_lock.acquire(blocking=False):
+        raise HTTPException(409, "An assessment is already running.")
+    try:
+        return assessment.evaluate(item, course[item.unit], item.test_result)
+    finally:
+        review_lock.release()
+
+
+@app.post("/api/assessment", response_model_exclude_none=True)
+def assess(item: assessment.Submission) -> Event:
+    if item.unit >= len(course) or not item.answer.strip():
+        raise HTTPException(422, "Choose a lesson and enter an answer.")
+    if (
+        item.step == 1
+        and not item.feedback_only
+        and (
+            item.traceIndex is None
+            or item.traceIndex >= len(course[item.unit]["checkpoint"]["cases"])
+        )
+    ):
+        raise HTTPException(422, "Choose a valid trace input.")
+    if item.step == 3 and item.choice not in {u["title"] for u in course}:
+        raise HTTPException(422, "Select an approach first.")
+    if item.step != 3 and item.choice:
+        raise HTTPException(422, "Unexpected approach.")
+    if not review_lock.acquire(blocking=False):
+        raise HTTPException(409, "An assessment is already running.")
+    try:
+        previous = store.find(item.time, item.unit, item.step)
+        coding = item.step in (2, 4)
+        answer = f"{item.choice} — {item.answer}" if item.choice else item.answer
+        if previous:
+            event = Event.model_validate_json(previous[1])
+            if event.answer != answer or (
+                item.step == 1
+                and not item.feedback_only
+                and item.traceIndex != event.traceIndex
+            ):
+                raise HTTPException(409, "Submission changed. Please retry.")
+            legacy_review = (
+                coding and not isinstance(event.assessment, GradedCode)
+            ) or (item.step == 1 and isinstance(event.assessment, TraceFeedback))
+            if event.assessment and not (item.feedback_only and legacy_review):
+                return event
+            if item.step == 1 and (
+                event.traceIndex is None
+                or event.traceIndex >= len(course[item.unit]["checkpoint"]["cases"])
+            ):
+                raise HTTPException(409, "The original trace input is unavailable.")
+        elif coding or item.feedback_only:
+            raise HTTPException(
+                409, "No matching saved submission. Reload your history."
+            )
+        else:
+            event = Event(
+                unit=item.unit,
+                step=item.step,
+                time=item.time,
+                traceIndex=item.traceIndex if item.step == 1 else None,
+                result="miss",
+                answer=answer,
+            )
+        event.assessment = assessment.evaluate(
+            item,
+            course[item.unit],
+            ("failed" if event.result == "miss" else "passed") if coding else None,
+            trace_index=event.traceIndex,
+        )
+        if not previous:
+            event.result = assessment.outcome(event.assessment, item.assisted)
+            record(event)
+        elif not store.update(previous, event.model_dump_json(exclude_none=True)):
+            raise HTTPException(
+                409, "History changed during review. Reload to continue."
+            )
+        return event
+    finally:
+        review_lock.release()
+
+
+app.mount("/", Assets(directory=DIST / "site", html=True, check_dir=False))
