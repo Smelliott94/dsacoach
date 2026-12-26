@@ -71,7 +71,7 @@ export function schedule(
   );
   const byId = Object.fromEntries(all.map((row) => [row[0].unit, row]));
   for (const e of events) {
-    if (e.result === "note") continue;
+    if (e.result === "note" || !byId[e.unit]) continue;
     const s = byId[e.unit][e.step];
     s.passed = e.result === "pass";
     s.retained = s.passed && (s.retained || (s.level >= 4 && e.time >= s.due));

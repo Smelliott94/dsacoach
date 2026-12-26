@@ -6,10 +6,13 @@ from contextlib import closing
 from pathlib import Path
 
 DATABASE = Path(__file__).with_name("course.sqlite")
+INSTALLED = DATABASE.with_name("installed.sqlite")
 PROBLEMS = {2: "base", 4: "variant"}
 
 
-def load_course(path=DATABASE):
+def load_course(path=None):
+    if path is None:
+        path = INSTALLED if INSTALLED.is_file() else DATABASE
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("BEGIN")
         return read_units(db)

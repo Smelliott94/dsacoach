@@ -6,13 +6,15 @@
     "npm": ">=10"
   },
   "scripts": {
-    "clean": "git clean -fdx -e \"*.sqlite\" -e \"personal_progress.sqlite-*\"",
+    "clean": "git clean -fdx -e \"*.sqlite\" -e \"personal_progress.sqlite-*\" -e \".env\"",
     "setup": "uv sync --locked && npm --prefix frontend ci --include=dev --no-audit --no-fund && npm run build",
     "build": "npm --prefix frontend run build",
     "start": "uv run --offline --no-sync python run.py",
+    "progress:upload": "uv run --offline --no-sync python -m backend.history",
     "test": "uv run --locked pytest -q && npm --prefix frontend run check && npm --prefix frontend test && npm --prefix frontend run runtime",
     "lint": "uv run --locked ruff check . && uv run --locked ruff format --check .",
     "browser": "uv run --locked node frontend/browser.mjs",
+    "course:download": "uv run --locked python -m curriculum.download",
     "course": "uv run --locked python -m curriculum",
     "browser:install": "npm --prefix frontend run browser:install"
   }

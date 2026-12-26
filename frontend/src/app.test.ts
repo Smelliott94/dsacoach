@@ -17,15 +17,34 @@ async function click(name: RegExp) {
   await fireEvent.click(await screen.findByRole("button", { name }));
 }
 
-function renderCourse(lessons = course, events: object[] = []) {
+function renderCourse(
+  lessons = course,
+  events: object[] = [],
+  storage?: "turso",
+) {
   const requests = vi.fn(async (url: string) => ({
     ok: true,
-    json: async () => (url === "/api/course" ? lessons : { events }),
+    json: async () => (url === "/api/course" ? lessons : { events, storage }),
   }));
   vi.stubGlobal("fetch", requests);
   render(App);
   return requests;
 }
+
+it("identifies shared storage and warns before replacing shared progress", async () => {
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  const requests = renderCourse(course, [], "turso");
+  await screen.findByText("Saved to Turso");
+  await click(/^Progress/);
+  await fireEvent.change(document.getElementById("file")!, {
+    target: { files: [new File(["{}"], "backup.json")] },
+  });
+  expect(confirm).toHaveBeenCalledWith(
+    expect.stringMatching(/shared history in Turso/),
+  );
+  expect(requests).toHaveBeenCalledTimes(2);
+});
 
 it("opens a lesson, records recall, then masks the challenge topic", async () => {
   renderCourse();
@@ -159,4 +178,17 @@ it("navigates in display order and saves the stable concept ID", async () => {
       body: JSON.stringify({ unit: 901, known: true }),
     }),
   );
+});
+
+it("keeps journal entries for lessons absent from an older course", async () => {
+  renderCourse(course, [
+    { unit: 99999, step: 3, result: "miss", time: 1, answer: "Another method" },
+  ]);
+  await click(/^Progress/);
+  const entry = screen.getByText(/Concept 99999 \(outside this curriculum\)/, {
+    selector: "summary",
+  });
+  await fireEvent.click(entry);
+  screen.getByText("Another method");
+  expect(entry.closest("details")?.querySelector("button")).toBeNull();
 });

@@ -50,6 +50,7 @@
     "M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-5 1h10",
     "M4 20v-7m8 7V4m8 16V9",
   ];
+  let remote = $state(false);
   let course = $state<Unit[]>([]),
     events = $state<Attempt[]>([]),
     known = $state<number[]>([]),
@@ -156,10 +157,13 @@
   let phases = $derived([...new Set(course.map((u) => u.phase))]);
   let remaining = $derived(Math.max(0, Math.ceil((deadline - now) / 1000)));
   let mixed = $derived(page === 4);
+  function lessonTitle(id: number) {
+    return byId[id]?.title ?? `Concept ${id} (outside this curriculum)`;
+  }
   let filter = $derived(
     events
       .filter((e) =>
-        (byId[e.unit].title + e.answer + e.result)
+        (lessonTitle(e.unit) + e.answer + e.result)
           .toLowerCase()
           .includes(search.toLowerCase()),
       )
@@ -171,10 +175,10 @@
       if (
         e.step === 3 &&
         e.result === "miss" &&
-        e.answer.split(" — ")[0] !== byId[e.unit].title
+        e.answer.split(" — ")[0] !== lessonTitle(e.unit)
       ) {
         const label =
-          byId[e.unit].title + " mistaken for " + e.answer.split(" — ")[0];
+          lessonTitle(e.unit) + " mistaken for " + e.answer.split(" — ")[0];
         counts.set(label, (counts.get(label) ?? 0) + 1);
       }
     return [...counts].sort((a, b) => b[1] - a[1]);
@@ -201,6 +205,7 @@
   onMount(() => {
     Promise.all([api.course(), api.history()])
       .then(([c, h]) => {
+        remote = h.storage === "turso";
         course = c;
         id = c[0].id;
         events = h.events;
@@ -491,10 +496,24 @@
       (e) => e.result !== "note" && skills[e.step] === skill,
     );
   }
-  function download() {
+  async function download() {
+    let backup = { version: 1, events, known };
+    if (remote) {
+      try {
+        const latest = await api.history();
+        backup = {
+          version: 1,
+          events: latest.events,
+          known: latest.known ?? [],
+        };
+      } catch (e) {
+        notice = String(e);
+        return;
+      }
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
-      new Blob([JSON.stringify({ version: 1, events, known })], {
+      new Blob([JSON.stringify(backup)], {
         type: "application/json",
       }),
     );
@@ -503,8 +522,10 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   async function restore(file?: File) {
-    if (!file || !confirm("Replace all local history with this backup?"))
-      return;
+    const prompt = remote
+      ? "Replace all shared history in Turso with this backup? This affects every connected device."
+      : "Replace all local history with this backup?";
+    if (!file || !confirm(prompt)) return;
     try {
       await api.restore(JSON.parse(await file.text()));
       const history = await api.history();
@@ -583,7 +604,9 @@
   </nav>
   <Shortcuts {nav} />
   <footer>
-    <span class="dot"></span> Saved locally
+    {#if course.length}
+      <span class="dot"></span> {remote ? "Saved to Turso" : "Saved locally"}
+    {/if}
     <p>Python · Optional GPT review</p>
   </footer>
 </aside>
@@ -592,7 +615,7 @@
   {#if !course.length}
     {#if notice}
       <h2>Couldn’t open your workspace</h2>
-      <p>Check that DSA Coach is running and the data folder is writable.</p>
+      <p>Check that DSA Coach is running and can access your progress.</p>
       <button onclick={() => window.location.reload()}>Try again</button>
     {:else}
       <h2>Opening your workspace…</h2>
@@ -814,11 +837,11 @@
         }}
       >
         <summary>
-          {byId[e.unit].title} · {steps[e.step]} · {e.result} · {new Date(
+          {lessonTitle(e.unit)} · {steps[e.step]} · {e.result} · {new Date(
             e.time,
           ).toLocaleString()}
         </summary>
-        {#if e.step === 1 && e.traceIndex !== undefined && byId[e.unit].checkpoint.cases[e.traceIndex]}
+        {#if e.step === 1 && e.traceIndex !== undefined && byId[e.unit]?.checkpoint.cases[e.traceIndex]}
           <p>{byId[e.unit].checkpoint.question}</p>
           <pre>{byId[e.unit].checkpoint.cases[
               e.traceIndex
@@ -832,7 +855,7 @@
             step={e.step}
             advisory={e.step === 2 || e.step === 4}
           />{/if}
-        {#if canGrade(e)}
+        {#if byId[e.unit] && canGrade(e)}
           {#if historyReview === e}
             <Assess
               unit={e.unit}
@@ -854,7 +877,9 @@
             </button>
           {/if}
         {/if}
-        <button onclick={() => go(3, e.unit, e.step)}>Try again</button>
+        {#if byId[e.unit]}<button onclick={() => go(3, e.unit, e.step)}>
+            Try again
+          </button>{/if}
       </details>{/each}
   {:else}
     <header>

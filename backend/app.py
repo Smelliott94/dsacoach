@@ -1,11 +1,11 @@
-import os
 from contextlib import contextmanager
-from pathlib import Path
 from threading import Lock
 from typing import Annotated, Literal
 
+import turso_serverless
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, Field
 
 from backend import assessment
@@ -21,11 +21,21 @@ from backend.runtime import DIST, LOCAL_HOSTS, ROOT, Assets
 from curriculum.formatting import format_python
 from curriculum.store import load_course
 
-store = HistoryStore(Path(os.getenv("COACH_DB", ROOT / "personal_progress.sqlite")))
+store = HistoryStore.configured(ROOT)
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 course = load_course()
 by_id = {unit["id"]: unit for unit in course}
+
+
+@app.exception_handler(turso_serverless.Error)
+async def turso_error(request: Request, exc: turso_serverless.Error):
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": "Turso is unavailable. Check your connection and database credentials, then reload."
+        },
+    )
 
 
 def validate_unit(value: int) -> int:
@@ -92,7 +102,12 @@ def lessons():
 @app.get("/api/history")
 def history():
     events, known = store.snapshot()
-    return {"version": 1, "events": events, **({"known": known} if known else {})}
+    backup = {"version": 1, "events": events}
+    if known:
+        backup["known"] = known
+    if store.url:
+        backup["storage"] = "turso"
+    return backup
 
 
 @app.put("/api/known")
