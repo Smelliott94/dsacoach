@@ -43,7 +43,7 @@ def test_cross_platform_cli_environment(monkeypatch):
 
 
 def test_history_unicode_and_stale_update(tmp_path):
-    history = HistoryStore(tmp_path / "Leçons 📚" / "personal_progress.sqllite")
+    history = HistoryStore(tmp_path / "Leçons 📚" / "personal_progress.sqlite")
     original = '{"unit":0,"step":0,"time":1,"result":"pass","answer":"≤ 3"}'
     history.append(original)
     previous = history.find(1, 0, 0)

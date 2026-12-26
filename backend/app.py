@@ -21,7 +21,7 @@ from backend.runtime import DIST, LOCAL_HOSTS, ROOT, Assets
 from curriculum.formatting import format_python
 from curriculum.store import load_course
 
-store = HistoryStore(Path(os.getenv("COACH_DB", ROOT / "personal_progress.sqllite")))
+store = HistoryStore(Path(os.getenv("COACH_DB", ROOT / "personal_progress.sqlite")))
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 course = load_course()
