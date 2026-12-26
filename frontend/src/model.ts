@@ -11,6 +11,8 @@ export type Problem = {
   tests: [unknown, unknown][];
 };
 export type Unit = {
+  id: number;
+  prerequisite: number | null;
   checkpoint: {
     question: string;
     hint: string;
@@ -49,15 +51,15 @@ export const skills = [
   "Recognition",
   "Transfer",
 ];
-export const delays = [1, 3, 7, 14, 30, 60, 90];
+const delays = [1, 3, 7, 14, 30, 60, 90];
 export const day = 86400000;
 export function schedule(
-  n: number,
+  ids: number[],
   events: Attempt[],
   now: number,
   known: number[] = [],
 ) {
-  const all = Array.from({ length: n }, (_, unit) =>
+  const all = ids.map((unit) =>
     steps.map((_, step) => ({
       unit,
       step,
@@ -67,22 +69,25 @@ export function schedule(
       retained: false,
     })),
   );
+  const byId = Object.fromEntries(all.map((row) => [row[0].unit, row]));
   for (const e of events) {
     if (e.result === "note") continue;
-    const s = all[e.unit][e.step];
+    const s = byId[e.unit][e.step];
     s.passed = e.result === "pass";
     s.retained = s.passed && (s.retained || (s.level >= 4 && e.time >= s.due));
     if (e.result === "miss") s.level = 0;
     else if (!s.passed) s.level = Math.max(s.level, 0);
-    else if (!s.due || e.time >= s.due) s.level = Math.min(6, s.level + 1);
+    else if (!s.due || e.time >= s.due)
+      s.level = Math.min(delays.length - 1, s.level + 1);
     s.due = e.time + delays[s.level] * day;
   }
-  const active = all.filter((_, i) => !known.includes(i)).flat();
+  const active = all.filter((row) => !known.includes(row[0].unit)).flat();
   const reviews = active.filter((s) => s.due).sort((a, b) => a.due - b.due);
   const due = reviews.filter((s) => s.due <= now);
   const next = active.find((s) => !s.due);
   return {
     all,
+    byId,
     due,
     next,
     reviews,
@@ -162,10 +167,10 @@ function shuffle<T>(items: T[]) {
 
 export function recognitionChoices(
   course: Unit[],
-  index: number,
+  id: number,
   selected: string,
 ) {
-  const unit = course[index];
+  const unit = course.find((candidate) => candidate.id === id)!;
   const related = course.filter(
     (candidate) => candidate !== unit && candidate.phase === unit.phase,
   );

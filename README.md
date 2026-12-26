@@ -1,6 +1,6 @@
 # DSA Coach
 
-A single-learner Python study app. Work through 15 phases in order or choose a topic in Roadmap. Each of the 47 lessons includes an explanation, a Python execution trace, and five exercises. The exercises cover explanation, tracing intermediate state in short Python snippets, reconstruction, recognition and transfer. That gives 235 activities, including 94 coding problems.
+A single-learner Python study app. Work through the bundled 15 phases in order or choose a topic in Roadmap. Each of the original 47 lessons includes an explanation, a Python execution trace, and five exercises. The exercises cover explanation, tracing intermediate state in short Python snippets, reconstruction, recognition and transfer. The original course has 235 activities, including 94 coding problems.
 
 Executes python code submitted only on your local machine.
 
@@ -51,11 +51,12 @@ Choose **Grade with GPT** on any exercise. This sends the question and your answ
 1. Open **Today** to start your next review or lesson. The first pass takes roughly 20–30 minutes. Step through highlighted lines and inspect the state before the line executes.
 2. Close the example and write an explanation from memory. Assess your answer against the lesson. Trace a short snippet and predict the state at the checkpoint, then implement `solve(x)` in the editor. Return a value instead of printing it.
 3. In **Challenge**, choose a technique and explain the clues. The local check compares your choice with the intended technique. Optional GPT grading considers the explanation and valid alternatives. Compare your own justification and complexity with the feedback. Alternative valid strategies can exist. Try the contrasting problem after a miss.
-4. Use **Progress** for due dates, confused techniques, notes, submissions and JSON backup. Restore replaces all history after confirmation.
+4. Save a note after an exercise. When you submit a repeat attempt, the latest note for that concept appears alongside your feedback. Expand **Earlier notes** to see the rest.
+5. Use **Progress** for due dates, confused techniques, notes, submissions and JSON backup. Restore replaces all history after confirmation.
 
 Reviews advance after an independent success when due, using intervals of 1, 3, 7, 14, 30, 60 and 90 days. Hints, supported retries and expired challenges count as assisted. A miss returns the exercise to one day. Mastery requires an independent review after a gap of at least 30 days in each exercise type.
 
-Python runs in a fresh Pyodide worker per test run with a four-second execution timer and a 4,000-character print limit. The runner checks sample and additional inputs, not algorithm choice, memory usage or asymptotic complexity. Compare your method with the walkthrough. This is a local learning tool for your own code. Do not paste untrusted programs. History including submitted code lives in plain SQLite at `data/coach.sqlite`. Drafts stay in local browser storage.
+Python runs in a fresh Pyodide worker per test run with a four-second execution timer and a 4,000-character print limit. The runner checks sample and additional inputs, not algorithm choice, memory usage or asymptotic complexity. Compare your method with the walkthrough. This is a local learning tool for your own code. Do not paste untrusted programs.
 
 ## Development
 
@@ -64,7 +65,7 @@ Run commands from the project root after setup.
 | Command | Purpose |
 | --- | --- |
 | `npm run build` | Rebuild the frontend and local Python runner |
-| `npm run course` | Regenerate the bundled curriculum from trusted Python sources |
+| `npm run course -- --help` | Show curriculum import and export commands |
 | `npm test` | Run API tests, Svelte checks, UI tests and Pyodide reference checks |
 | `npm run lint` | Check Python lint and formatting |
 | `npm run browser:install` | Download Playwright's headless Chromium for the optional end-to-end test |
@@ -75,9 +76,20 @@ Build after editing frontend code. Reload the browser after building. Restart th
 ### Project layout
 
 - `run.py` checks the build and reserves both loopback ports before starting either server.
-- `backend/app.py` handles the local API. `backend/history.py` owns SQLite transactions. Set `COACH_DB` to use a different database file. `backend/assessment.py` owns optional GPT grading.
+- `backend/app.py` serves the local API. `backend/history.py` saves progress. `backend/assessment.py` handles optional GPT grading.
 - `backend/runtime.py` separates the site on port 8765 from the runner on 8766. The build writes them to `frontend/dist/site` and `frontend/dist/runtime` respectively.
 - `frontend/src` contains Svelte components and TypeScript modules for scheduling, drafts, API calls, shortcuts and the runner connection. `frontend/runtime/grade.py` runs inside Pyodide. The runtime check uses the same grader.
-- `curriculum/build.py`, `curriculum/checkpoints.py` and `curriculum/recognition.txt` generate `curriculum/course.json`. The generator executes trusted reference code. Preserve topic order because saved events use zero-based positions.
+- `personal_progress.sqllite` stores your progress, notes and submitted code in the project root. Set `COACH_DB` to use a different file.
+- `curriculum/course.sqlite` contains the complete course. The API reads it at startup. `curriculum/schema.sql` defines its tables. Share this file or export concepts without including private history.
 
 Ruff runs locally when you format a draft, run tests or open a saved coding submission. Incomplete drafts stay unchanged. Formatting past submissions for display leaves the stored originals intact.
+
+### Adding a concept
+
+1. Run `npm run course -- export concept.json --id 0` to get an editable template. Omit `--id 0` to export the entire course. Export creates a new file.
+2. Give the concept a unique nonnegative integer `id` and a unique title. The original IDs 0–46 match saved progress, backups and drafts. Never renumber or reuse them. Use `phase` and `phaseOrder` for the group and `position` for order within it. For example, position 5 in Foundations fits between 0 and 10. Changing a phase’s order moves the entire phase. Set `prerequisite` to another concept ID or null.
+3. Edit the lesson, complexity, explanation, trace cases, recognition question and both coding problems. Each solution defines Python `solve(x)`. The first three inputs correspond to the three example notes. Additional inputs are grading cases. The first input generates the walkthrough. Keep existing trace cases in order since previous attempts refer to their case number.
+4. **Only import files you trust.** The command executes both reference solutions locally to generate expected outputs and walkthroughs. Run `npm run course -- import concept.json --trusted`. To edit existing IDs explicitly, add `--update`. Imports are transactional and leave omitted concepts alone.
+5. Restart the server and reload the app. No frontend rebuild is needed for content changes.
+
+To try an import on a separate copy, put `--db path/to/copy.sqlite` before the subcommand. A full export can populate an empty database. Commit the updated `curriculum/course.sqlite` to distribute the changes.

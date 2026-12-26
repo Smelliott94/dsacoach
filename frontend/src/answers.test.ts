@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { restoreAnswer } from "./answers";
 import { recognitionChoices, type Attempt } from "./model";
-import course from "../../curriculum/course.json";
+import course from "../test-course.mjs";
 
 it("keeps trace answers paired with their original case on retry", () => {
   const event: Attempt = {

@@ -43,11 +43,13 @@ def test_cross_platform_cli_environment(monkeypatch):
 
 
 def test_history_unicode_and_stale_update(tmp_path):
-    history = HistoryStore(tmp_path / "Leçons 📚" / "coach.sqlite")
+    history = HistoryStore(tmp_path / "Leçons 📚" / "personal_progress.sqllite")
     original = '{"unit":0,"step":0,"time":1,"result":"pass","answer":"≤ 3"}'
     history.append(original)
     previous = history.find(1, 0, 0)
-    assert history.read()[0]["answer"] == "≤ 3"
+    events, _ = history.snapshot()
+    assert events[0]["answer"] == "≤ 3"
     history.replace([original.replace("≤ 3", "≤ 4")])
     assert not history.update(previous, original)
-    assert history.read()[0]["answer"] == "≤ 4"
+    events, _ = history.snapshot()
+    assert events[0]["answer"] == "≤ 4"

@@ -2,7 +2,7 @@
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { it, expect, vi } from "vitest";
 import ReviewCalendar from "./ReviewCalendar.svelte";
-import course from "../../curriculum/course.json";
+import course from "../test-course.mjs";
 
 it("groups local dates across months, keeps overdue tasks accessible and opens the correct exercise", async () => {
   const open = vi.fn();

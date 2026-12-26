@@ -1,3 +1,4 @@
+import course from "./test-course.mjs";
 import { resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 globalThis.require = createRequire(import.meta.url);
@@ -11,7 +12,6 @@ function run(p) {
   py.globals.set("payload", JSON.stringify(p));
   return JSON.parse(py.runPython(grade));
 }
-const course = JSON.parse(readFileSync("../curriculum/course.json", "utf8"));
 let count = 0;
 for (const u of course)
   for (const problem of [u.base, u.variant]) {

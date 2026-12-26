@@ -3,7 +3,7 @@ import { render, fireEvent, screen, cleanup } from "@testing-library/svelte";
 import { it, expect, vi, afterEach } from "vitest";
 import Feedback from "./Feedback.svelte";
 import App from "./App.svelte";
-import course from "../../curriculum/course.json";
+import course from "../test-course.mjs";
 
 afterEach(() => {
   cleanup();
@@ -61,8 +61,9 @@ async function setup(fail = false) {
 it("sends only on click, permits a supported revision before revealing the reference", async () => {
   const requests = await setup();
   screen.getByText(course[0].explain.instructions);
-  screen.getByText(course[0].base.prompt);
-  screen.getByText(course[0].base.exampleNotes[0]);
+  screen.getByText(course[0].explain.example);
+  expect(screen.queryByText(course[0].base.exampleNotes[0])).toBeNull();
+  expect(document.querySelector(".test-examples")).toBeNull();
   expect(requests).toHaveLength(0);
   await click(/Grade with GPT/);
   await screen.findByText("Explained the invariant.");

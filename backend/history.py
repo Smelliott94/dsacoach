@@ -18,9 +18,6 @@ class HistoryStore:
             con.execute("CREATE TABLE IF NOT EXISTS known (unit INTEGER PRIMARY KEY)")
             yield con
 
-    def read(self):
-        return self.snapshot()[0]
-
     def snapshot(self):
         with self.connection() as con:
             con.execute("BEGIN")

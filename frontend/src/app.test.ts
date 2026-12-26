@@ -1,25 +1,34 @@
 // @vitest-environment jsdom
 import { render, fireEvent, screen, cleanup } from "@testing-library/svelte";
-import { afterEach, it, expect, vi } from "vitest";
+import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import App from "./App.svelte";
-import course from "../../curriculum/course.json";
+import course from "../test-course.mjs";
+
+beforeEach(() => {
+  vi.stubGlobal("scrollTo", () => {});
+});
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-it("opens a lesson, records recall, then masks the challenge topic", async () => {
-  vi.stubGlobal("scrollTo", () => {});
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url) => ({
-      ok: true,
-      json: async () => (url === "/api/course" ? course : { events: [] }),
-    })),
-  );
+
+async function click(name: RegExp) {
+  await fireEvent.click(await screen.findByRole("button", { name }));
+}
+
+function renderCourse(lessons = course, events: object[] = []) {
+  const requests = vi.fn(async (url: string) => ({
+    ok: true,
+    json: async () => (url === "/api/course" ? lessons : { events }),
+  }));
+  vi.stubGlobal("fetch", requests);
   render(App);
-  async function click(name: RegExp) {
-    await fireEvent.click(await screen.findByRole("button", { name }));
-  }
+  return requests;
+}
+
+it("opens a lesson, records recall, then masks the challenge topic", async () => {
+  renderCourse();
   await click(/Start session/);
   expect(document.querySelector(".trace-call")?.textContent).toContain(
     course[0].base.calls[0],
@@ -49,7 +58,6 @@ it("opens a lesson, records recall, then masks the challenge topic", async () =>
 });
 
 it("can pause the last concept and resume from Roadmap after reload", async () => {
-  vi.stubGlobal("scrollTo", () => {});
   let known: number[] = [];
   vi.stubGlobal(
     "fetch",
@@ -66,8 +74,6 @@ it("can pause the last concept and resume from Roadmap after reload", async () =
     }),
   );
   const app = render(App);
-  const click = async (name: RegExp) =>
-    fireEvent.click(await screen.findByRole("button", { name }));
   await click(/Mark as known/);
   await screen.findByText("All concepts marked as known");
   expect(known).toEqual([0]);
@@ -81,4 +87,76 @@ it("can pause the last concept and resume from Roadmap after reload", async () =
   await click(/^Today$/);
   await screen.findByRole("heading", { name: "Linear scan" });
   expect(known).toEqual([]);
+});
+
+it("resurfaces only this concept’s earlier notes after submitting a review", async () => {
+  const events = [
+    { unit: 0, step: 0, result: "pass", time: 1, answer: "Scan once." },
+    {
+      unit: 0,
+      step: 0,
+      result: "note",
+      time: 2,
+      answer: "Start with the first value.",
+    },
+    {
+      unit: 0,
+      step: 2,
+      result: "note",
+      time: 3,
+      answer: "Consider all-negative lists.",
+    },
+    {
+      unit: 1,
+      step: 0,
+      result: "note",
+      time: 4,
+      answer: "Remember the base case.",
+    },
+  ];
+  renderCourse(course, events);
+  await click(/Continue session/);
+  expect(screen.queryByText(events[2].answer)).toBeNull();
+  await click(/Check myself/);
+  expect(screen.queryByText(events[2].answer)).toBeNull();
+  await click(/Needs review/);
+  await screen.findByText(events[2].answer);
+  expect(screen.queryByText(events[3].answer)).toBeNull();
+  const earlier = screen.getByText("Earlier notes (1)");
+  expect(earlier.closest("details")?.open).toBe(false);
+  await fireEvent.click(earlier);
+  screen.getByText(events[1].answer);
+  await fireEvent.input(
+    screen.getByPlaceholderText("What would you remember next time?"),
+    {
+      target: { value: "New reminder" },
+    },
+  );
+  await click(/Save note/);
+  await screen.findByText("Journal entry saved.");
+  expect(screen.queryByText("New reminder", { selector: "p" })).toBeNull();
+  await click(/Retry with support/);
+  expect(screen.queryByText(events[2].answer)).toBeNull();
+  expect(screen.queryByText("New reminder")).toBeNull();
+});
+
+it("navigates in display order and saves the stable concept ID", async () => {
+  const reordered = [
+    { ...course[1], id: 901, prerequisite: null },
+    { ...course[0], prerequisite: 901 },
+  ];
+  const requests = renderCourse(reordered);
+  await click(/Start session/);
+  screen.getByRole("heading", { name: reordered[0].title });
+  await click(/Next lesson/);
+  screen.getByRole("heading", { name: reordered[1].title });
+  screen.getByText("Suggested preparation · " + reordered[0].title);
+  await click(/Previous lesson/);
+  await click(/Mark as known/);
+  expect(requests).toHaveBeenCalledWith(
+    "/api/known",
+    expect.objectContaining({
+      body: JSON.stringify({ unit: 901, known: true }),
+    }),
+  );
 });

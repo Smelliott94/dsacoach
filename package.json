@@ -12,7 +12,7 @@
     "test": "uv run --locked pytest -q && npm --prefix frontend run check && npm --prefix frontend test && npm --prefix frontend run runtime",
     "lint": "uv run --locked ruff check . && uv run --locked ruff format --check .",
     "browser": "uv run --locked node frontend/browser.mjs",
-    "course": "uv run --locked python curriculum/build.py",
+    "course": "uv run --locked python -m curriculum",
     "browser:install": "npm --prefix frontend run browser:install"
   }
 }

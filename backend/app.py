@@ -1,12 +1,12 @@
-import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from backend import assessment
 from backend.assessment import (
@@ -19,15 +19,26 @@ from backend.assessment import (
 from backend.history import HistoryStore
 from backend.runtime import DIST, LOCAL_HOSTS, ROOT, Assets
 from curriculum.formatting import format_python
+from curriculum.store import load_course
 
-store = HistoryStore(Path(os.getenv("COACH_DB", ROOT / "data/coach.sqlite")))
+store = HistoryStore(Path(os.getenv("COACH_DB", ROOT / "personal_progress.sqllite")))
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
-course = json.loads((ROOT / "curriculum/course.json").read_text(encoding="utf-8"))
+course = load_course()
+by_id = {unit["id"]: unit for unit in course}
+
+
+def validate_unit(value: int) -> int:
+    if value not in by_id:
+        raise ValueError("Unknown concept ID")
+    return value
+
+
+ConceptId = Annotated[int, Field(strict=True), AfterValidator(validate_unit)]
 
 
 class Event(BaseModel):
-    unit: int = Field(ge=0, lt=len(course))
+    unit: ConceptId
     step: int = Field(ge=0, le=4)
     result: Literal["pass", "help", "miss", "note"]
     time: int = Field(ge=0, le=4102444800000)
@@ -38,18 +49,15 @@ class Event(BaseModel):
     ) = None
 
 
-UnitIndex = Annotated[int, Field(ge=0, lt=len(course))]
-
-
 class KnownConcept(BaseModel):
-    unit: UnitIndex
+    unit: ConceptId
     known: bool
 
 
 class Backup(BaseModel):
     version: Literal[1]
     events: list[Event]
-    known: set[UnitIndex] = Field(default_factory=set)
+    known: set[ConceptId] = Field(default_factory=set)
 
 
 @app.middleware("http")
@@ -110,6 +118,16 @@ def restore(backup: Backup):
 review_lock = Lock()
 
 
+@contextmanager
+def exclusive_review():
+    if not review_lock.acquire(blocking=False):
+        raise HTTPException(409, "An assessment is already running.")
+    try:
+        yield
+    finally:
+        review_lock.release()
+
+
 @app.get("/api/assessment/status")
 def assessment_status():
     return assessment.status()
@@ -118,26 +136,22 @@ def assessment_status():
 @app.post("/api/assessment/code")
 def grade_draft(item: assessment.CodeDraft) -> GradedCode:
     """Preview a grade without creating a submission or altering progress."""
-    if item.unit >= len(course) or not item.answer.strip():
+    if item.unit not in by_id or not item.answer.strip():
         raise HTTPException(422, "Choose a lesson and enter code.")
-    if not review_lock.acquire(blocking=False):
-        raise HTTPException(409, "An assessment is already running.")
-    try:
-        return assessment.evaluate(item, course[item.unit], item.test_result)
-    finally:
-        review_lock.release()
+    with exclusive_review():
+        return assessment.evaluate(item, by_id[item.unit], item.test_result)
 
 
 @app.post("/api/assessment", response_model_exclude_none=True)
 def assess(item: assessment.Submission) -> Event:
-    if item.unit >= len(course) or not item.answer.strip():
+    if item.unit not in by_id or not item.answer.strip():
         raise HTTPException(422, "Choose a lesson and enter an answer.")
     if (
         item.step == 1
         and not item.feedback_only
         and (
             item.traceIndex is None
-            or item.traceIndex >= len(course[item.unit]["checkpoint"]["cases"])
+            or item.traceIndex >= len(by_id[item.unit]["checkpoint"]["cases"])
         )
     ):
         raise HTTPException(422, "Choose a valid trace input.")
@@ -145,9 +159,7 @@ def assess(item: assessment.Submission) -> Event:
         raise HTTPException(422, "Select an approach first.")
     if item.step != 3 and item.choice:
         raise HTTPException(422, "Unexpected approach.")
-    if not review_lock.acquire(blocking=False):
-        raise HTTPException(409, "An assessment is already running.")
-    try:
+    with exclusive_review():
         previous = store.find(item.time, item.unit, item.step)
         coding = item.step in (2, 4)
         answer = f"{item.choice} — {item.answer}" if item.choice else item.answer
@@ -166,7 +178,7 @@ def assess(item: assessment.Submission) -> Event:
                 return event
             if item.step == 1 and (
                 event.traceIndex is None
-                or event.traceIndex >= len(course[item.unit]["checkpoint"]["cases"])
+                or event.traceIndex >= len(by_id[item.unit]["checkpoint"]["cases"])
             ):
                 raise HTTPException(409, "The original trace input is unavailable.")
         elif coding or item.feedback_only:
@@ -184,7 +196,7 @@ def assess(item: assessment.Submission) -> Event:
             )
         event.assessment = assessment.evaluate(
             item,
-            course[item.unit],
+            by_id[item.unit],
             ("failed" if event.result == "miss" else "passed") if coding else None,
             trace_index=event.traceIndex,
         )
@@ -196,8 +208,6 @@ def assess(item: assessment.Submission) -> Event:
                 409, "History changed during review. Reload to continue."
             )
         return event
-    finally:
-        review_lock.release()
 
 
 app.mount("/", Assets(directory=DIST / "site", html=True, check_dir=False))

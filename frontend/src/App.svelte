@@ -72,6 +72,15 @@
     saved = $state(""),
     traceIndex = $state(0);
   let current = $state<Attempt>();
+  const reviewNotes = $derived.by(() => {
+    if (!done || !current) return [];
+    const index = events.indexOf(current);
+    if (index < 1) return [];
+    const previous = events.slice(0, index).filter((e) => e.unit === id);
+    if (!previous.some((e) => e.step === step && e.result !== "note"))
+      return [];
+    return previous.filter((e) => e.result === "note").reverse();
+  });
   let showReference = $state(false);
   let supported = $state(false);
   let weaknesses = $derived.by(() => {
@@ -122,10 +131,17 @@
   );
   let frame: HTMLIFrameElement;
   let plan = $derived(
-    schedule(course.length, events, Math.floor(now / 1000) * 1000, known),
+    schedule(
+      course.map((u) => u.id),
+      events,
+      Math.floor(now / 1000) * 1000,
+      known,
+    ),
   );
   let target = $derived(plan.target);
-  let unit = $derived(course[id]),
+  const byId = $derived(Object.fromEntries(course.map((u) => [u.id, u])));
+  const position = $derived(course.findIndex((u) => u.id === id));
+  let unit = $derived(byId[id]),
     problem = $derived(step >= 3 ? unit.variant : unit.base),
     traceCase = $derived(unit.checkpoint.cases[traceIndex]),
     hintLimit = $derived(step === 1 ? 1 : 3);
@@ -143,7 +159,7 @@
   let filter = $derived(
     events
       .filter((e) =>
-        (course[e.unit].title + e.answer + e.result)
+        (byId[e.unit].title + e.answer + e.result)
           .toLowerCase()
           .includes(search.toLowerCase()),
       )
@@ -155,10 +171,10 @@
       if (
         e.step === 3 &&
         e.result === "miss" &&
-        e.answer.split(" — ")[0] !== course[e.unit].title
+        e.answer.split(" — ")[0] !== byId[e.unit].title
       ) {
         const label =
-          course[e.unit].title + " mistaken for " + e.answer.split(" — ")[0];
+          byId[e.unit].title + " mistaken for " + e.answer.split(" — ")[0];
         counts.set(label, (counts.get(label) ?? 0) + 1);
       }
     return [...counts].sort((a, b) => b[1] - a[1]);
@@ -172,7 +188,7 @@
       await api.setKnown(index, mark);
       known = mark ? [...known, index] : known.filter((i) => i !== index);
       notice =
-        course[index].title +
+        byId[index].title +
         (mark
           ? " marked as known. Resume reviews from its lesson in Roadmap."
           : " added back to practice.");
@@ -186,6 +202,7 @@
     Promise.all([api.course(), api.history()])
       .then(([c, h]) => {
         course = c;
+        id = c[0].id;
         events = h.events;
         known = h.known ?? [];
       })
@@ -323,7 +340,7 @@
         events,
         i,
         s,
-        course[i].checkpoint.cases.length,
+        byId[i].checkpoint.cases.length,
         retry,
         draft,
       ));
@@ -335,10 +352,14 @@
   function challenge() {
     const last = events.findLast((e) => e.step === 3 && e.result !== "note");
     if (last?.result === "miss" && mixed && last.unit === id) {
-      const contrast = course.findIndex(
+      const contrast = course.find(
         (u) => u.title === last.answer.split(" — ")[0],
-      );
-      if (contrast >= 0 && contrast !== id && !known.includes(contrast))
+      )?.id;
+      if (
+        contrast !== undefined &&
+        contrast !== id &&
+        !known.includes(contrast)
+      )
         return go(4, contrast, 3);
     }
     const pool = plan.all
@@ -509,10 +530,10 @@
   </button>
 {/snippet}
 
-{#snippet examples(task: Problem, limit = 3)}
+{#snippet examples(task: Problem)}
   <div class="test-examples">
-    <strong>{limit === 1 ? "Example" : "Worked examples"}</strong>
-    {#each task.tests.slice(0, limit) as [, expected], i}
+    <strong>Worked examples</strong>
+    {#each task.tests.slice(0, 3) as [, expected], i}
       <div class="worked-case">
         <pre>{task.calls[i]} → {py(expected)}</pre>
         {#if task.exampleNotes?.[i]}<p>{task.exampleNotes[i]}</p>{/if}
@@ -594,10 +615,10 @@
           {plan.due.length ? "DUE FOR REVIEW" : "YOUR NEXT SESSION"}
         </small>
         <h2>
-          {target.step === 3 ? "Mystery pattern" : course[target.unit].title}
+          {target.step === 3 ? "Mystery pattern" : byId[target.unit].title}
         </h2>
         <p>
-          {target.step === 3 ? "Mixed practice" : course[target.unit].phase} · {steps[
+          {target.step === 3 ? "Mixed practice" : byId[target.unit].phase} · {steps[
             target.step
           ]} · 20–30 min
         </p>
@@ -633,8 +654,8 @@
       <section class="rows">
         {#each steps as name, i}
           <button onclick={() => target && go(i === 0 ? 2 : 3, target.unit, i)}>
-            <b class={plan.all[target.unit][i].passed ? "check" : ""}>
-              {plan.all[target.unit][i].passed ? "✓" : i + 1}
+            <b class={plan.byId[target.unit][i].passed ? "check" : ""}>
+              {plan.byId[target.unit][i].passed ? "✓" : i + 1}
             </b>
             <div>
               {name}
@@ -671,22 +692,22 @@
     {#each phases as phase, j}
       <h2 class="phase"><small>Phase {j + 1}</small>{phase}</h2>
       <section class="rows roadmap">
-        {#each course as u, i}{#if u.phase === phase}
-            <button onclick={() => go(2, i, 0)}>
+        {#each course as u}{#if u.phase === phase}
+            <button onclick={() => go(2, u.id, 0)}>
               <div class="concept">
-                <div>{u.title}{known.includes(i) ? " · Known" : ""}</div>
+                <div>{u.title}{known.includes(u.id) ? " · Known" : ""}</div>
                 <div class="exercises">
                   {#each steps as name, index}
-                    <em class={{ passed: plan.all[i][index].passed }}>
-                      {plan.all[i][index].passed ? "✓" : "○"}
+                    <em class={{ passed: plan.byId[u.id][index].passed }}>
+                      {plan.byId[u.id][index].passed ? "✓" : "○"}
                       {name}
                     </em>
                   {/each}
                 </div>
               </div>
               <span>
-                {plan.all[i].filter((s) => s.passed).length} of {steps.length} exercises
-                passed　›
+                {plan.byId[u.id].filter((s) => s.passed).length} of {steps.length}
+                exercises passed　›
               </span>
             </button>
           {/if}{/each}
@@ -702,7 +723,9 @@
       <h1>{unit.title}</h1>
       {@render knownButton(id)}
     </header>
-    {#if id > 0}<p>Suggested preparation · {course[id - 1].title}</p>{/if}
+    {#if unit.prerequisite !== null}<p>
+        Suggested preparation · {byId[unit.prerequisite].title}
+      </p>{/if}
     <section>
       <p>{unit.lesson}</p>
       <strong>{unit.cost}</strong>
@@ -717,14 +740,14 @@
     <div class="actions">
       <button
         data-key="previous"
-        disabled={!id}
-        onclick={() => go(2, id - 1, 0)}
+        disabled={position === 0}
+        onclick={() => go(2, course[position - 1].id, 0)}
       >
         ← Previous lesson <kbd aria-hidden="true">[</kbd>
       </button><button
         data-key="next"
-        disabled={id === course.length - 1}
-        onclick={() => go(2, id + 1, 0)}
+        disabled={position === course.length - 1}
+        onclick={() => go(2, course[position + 1].id, 0)}
       >
         Next lesson → <kbd aria-hidden="true">]</kbd>
       </button>
@@ -791,13 +814,13 @@
         }}
       >
         <summary>
-          {course[e.unit].title} · {steps[e.step]} · {e.result} · {new Date(
+          {byId[e.unit].title} · {steps[e.step]} · {e.result} · {new Date(
             e.time,
           ).toLocaleString()}
         </summary>
-        {#if e.step === 1 && e.traceIndex !== undefined && course[e.unit].checkpoint.cases[e.traceIndex]}
-          <p>{course[e.unit].checkpoint.question}</p>
-          <pre>{course[e.unit].checkpoint.cases[
+        {#if e.step === 1 && e.traceIndex !== undefined && byId[e.unit].checkpoint.cases[e.traceIndex]}
+          <p>{byId[e.unit].checkpoint.question}</p>
+          <pre>{byId[e.unit].checkpoint.cases[
               e.traceIndex
             ].code.trimEnd()}</pre>
         {/if}
@@ -877,9 +900,8 @@
       </small>
       {#if step === 0}
         <h2>{unit.explain.title}</h2>
+        <p>{unit.explain.example}</p>
         <p>{unit.explain.instructions}</p>
-        <p>{unit.base.prompt}</p>
-        {@render examples(unit.base, 1)}
       {:else if step === 1}
         <h2>{unit.checkpoint.question}</h2>
         <pre>{traceCase.code.trimEnd()}</pre>
@@ -1049,7 +1071,7 @@
           </h2>
           <p>
             Next review · {new Date(
-              plan.all[id][step].due,
+              plan.byId[id][step].due,
             ).toLocaleDateString()}
           </p>{/if}
         {#if step === 1}
@@ -1079,6 +1101,28 @@
                 Reference solution & walkthrough
               </summary>{#key serial}<Trace {problem} />{/key}
             </details>{/if}
+          {#if reviewNotes.length}
+            {#snippet journalEntry(entry: Attempt)}
+              <div class="review-note">
+                <strong>
+                  {steps[entry.step]} · {new Date(
+                    entry.time,
+                  ).toLocaleDateString()}
+                </strong>
+                <p>{entry.answer}</p>
+              </div>
+            {/snippet}
+            <h3>Your notes on {unit.title}</h3>
+            {@render journalEntry(reviewNotes[0])}
+            {#if reviewNotes.length > 1}
+              <details>
+                <summary>Earlier notes ({reviewNotes.length - 1})</summary>
+                {#each reviewNotes.slice(1) as entry}
+                  {@render journalEntry(entry)}
+                {/each}
+              </details>
+            {/if}
+          {/if}
           <div class="actions">
             <button
               class="primary"

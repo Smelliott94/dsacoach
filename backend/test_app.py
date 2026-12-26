@@ -28,7 +28,7 @@ def test_backup(tmp_path, monkeypatch):
 
 
 def test_course():
-    assert len({u["phase"] for u in app.course}) == 15
+    assert len({u["phase"] for u in app.course}) >= 15
     assert len(app.course) * 5 >= 200
     for unit in app.course:
         for key in ["base", "variant"]:

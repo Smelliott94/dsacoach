@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
 import { selectedCompletion } from "@codemirror/autocomplete";
 import App from "./App.svelte";
-import course from "../../curriculum/course.json";
+import course from "../test-course.mjs";
 
 afterEach(() => {
   cleanup();

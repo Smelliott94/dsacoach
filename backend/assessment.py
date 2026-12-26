@@ -20,7 +20,7 @@ BUNDLED = Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
 
 class Submission(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    unit: int = Field(ge=0)
+    unit: int = Field(ge=0, strict=True)
     step: Literal[0, 1, 2, 3, 4]
     time: int = Field(gt=0, le=4102444800000)
     answer: str = Field(min_length=1, max_length=20000)
@@ -33,7 +33,7 @@ class Submission(BaseModel):
 
 class CodeDraft(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    unit: int = Field(ge=0)
+    unit: int = Field(ge=0, strict=True)
     step: Literal[2, 4]
     answer: str = Field(min_length=1, max_length=20000)
     test_result: Literal["passed", "failed"] | None = None

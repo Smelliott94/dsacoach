@@ -4,9 +4,8 @@ __pycache__/
 .pytest_cache/
 node_modules/
 dist/
-data/*
-frontend/public/runtime/pyodide*
-frontend/public/runtime/python_stdlib.zip
+/personal_progress.sqllite
+/personal_progress.sqllite-*
 .ruff_cache/
 
 .DS_Store

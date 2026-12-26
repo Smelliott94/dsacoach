@@ -128,7 +128,9 @@
     {#each agenda as review}
       <button class="item" onclick={() => open(review.unit, review.step)}>
         <span>
-          {review.step === 3 ? "Mystery pattern" : course[review.unit].title}
+          {review.step === 3
+            ? "Mystery pattern"
+            : course.find((u) => u.id === review.unit)?.title}
           <em>
             {steps[review.step]} · {review.due <= now
               ? midnight(review.due) < today
