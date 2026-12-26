@@ -53,7 +53,7 @@ at_base = descend(x)""",
 for c in x[:4]:
     counts["abc".index(c)] += 1""",
         "counts",
-        "What is counts after four characters?",
+        "What does counts contain after the first four characters?",
         "The slots correspond to a, b and c in order.",
         "Each character increments just its own slot. The three counts must add up to four.",
     ),
@@ -77,7 +77,7 @@ for i in range(3):
         write += 1
 kept = x[:write]""",
         "kept",
-        "Which values are in the compacted prefix kept?",
+        "After the loop, which nonzero values are in kept, in order?",
         "Advance write only for a nonzero value.",
         "The write pointer marks the next free slot. Everything before it is a retained value in original order.",
     ),
@@ -305,7 +305,7 @@ def visit(node):
     order.append(node)
 visit(root)""",
         "order",
-        "In what order are nodes added to order?",
+        "What does the list named order contain after visit(root) finishes?",
         "Look at where append sits relative to the recursive calls.",
         "This is postorder. Both children finish from left to right before their parent is recorded.",
     ),

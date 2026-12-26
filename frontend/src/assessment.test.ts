@@ -61,7 +61,8 @@ async function setup(fail = false) {
 it("sends only on click, permits a supported revision before revealing the reference", async () => {
   const requests = await setup();
   screen.getByText(course[0].explain.instructions);
-  screen.getByText("Optional example · " + course[0].base.prompt);
+  screen.getByText(course[0].base.prompt);
+  screen.getByText(course[0].base.exampleNotes[0]);
   expect(requests).toHaveLength(0);
   await click(/Grade with GPT/);
   await screen.findByText("Explained the invariant.");

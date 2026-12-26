@@ -7,6 +7,7 @@ export type Problem = {
   prompt: string;
   code: string;
   calls: string[];
+  exampleNotes?: string[];
   tests: [unknown, unknown][];
 };
 export type Unit = {
@@ -34,7 +35,13 @@ export type Attempt = {
   result: "pass" | "miss" | "help" | "note";
   answer: string;
 };
-export const steps = ["Explain", "Trace", "Rebuild", "Recognise", "Transfer"];
+export const steps = [
+  "Explanation",
+  "Trace",
+  "Implementation",
+  "Recognition",
+  "Transfer",
+];
 export const skills = [
   "Understanding",
   "Understanding",
@@ -44,7 +51,12 @@ export const skills = [
 ];
 export const delays = [1, 3, 7, 14, 30, 60, 90];
 export const day = 86400000;
-export function schedule(n: number, events: Attempt[], now: number) {
+export function schedule(
+  n: number,
+  events: Attempt[],
+  now: number,
+  known: number[] = [],
+) {
   const all = Array.from({ length: n }, (_, unit) =>
     steps.map((_, step) => ({
       unit,
@@ -65,15 +77,16 @@ export function schedule(n: number, events: Attempt[], now: number) {
     else if (!s.due || e.time >= s.due) s.level = Math.min(6, s.level + 1);
     s.due = e.time + delays[s.level] * day;
   }
-  const due = all
-    .flat()
-    .filter((s) => s.due && s.due <= now)
-    .sort((a, b) => a.due - b.due);
-  const next = all.flat().find((s) => !s.due);
+  const active = all.filter((_, i) => !known.includes(i)).flat();
+  const reviews = active.filter((s) => s.due).sort((a, b) => a.due - b.due);
+  const due = reviews.filter((s) => s.due <= now);
+  const next = active.find((s) => !s.due);
   return {
     all,
     due,
     next,
+    reviews,
+    target: due.at(0) ?? next ?? reviews.at(0),
     mastered: all.filter((row) => row.every((s) => s.retained)).length,
   };
 }

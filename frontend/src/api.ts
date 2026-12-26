@@ -19,7 +19,10 @@ async function request<T>(
 
 export const api = {
   course: () => request<Unit[]>("course"),
-  history: () => request<{ version: 1; events: Attempt[] }>("history"),
+  history: () =>
+    request<{ version: 1; events: Attempt[]; known?: number[] }>("history"),
+  setKnown: (unit: number, known: boolean) =>
+    request<boolean>("known", "PUT", { unit, known }),
   record: (event: Attempt) => request<boolean>("history", "POST", event),
   restore: (backup: unknown) => request<boolean>("history", "PUT", backup),
   format: (code: string) =>

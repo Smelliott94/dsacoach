@@ -53,7 +53,7 @@ try {
   await page.getByText(/All tests passed/).waitFor({ timeout: 40000 });
   assert.equal((await events()).length, 2);
   await click("Submit & continue");
-  await page.getByRole("heading", { name: "Recognise" }).waitFor();
+  await page.getByRole("heading", { name: "Recognition" }).waitFor();
   assert.equal((await events()).length, 3);
   await click("Challenge");
   await page.getByText(/MIXED PATTERNS/).waitFor();

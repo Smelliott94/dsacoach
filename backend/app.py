@@ -2,7 +2,7 @@ import json
 import os
 from pathlib import Path
 from threading import Lock
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -38,9 +38,18 @@ class Event(BaseModel):
     ) = None
 
 
+UnitIndex = Annotated[int, Field(ge=0, lt=len(course))]
+
+
+class KnownConcept(BaseModel):
+    unit: UnitIndex
+    known: bool
+
+
 class Backup(BaseModel):
     version: Literal[1]
     events: list[Event]
+    known: set[UnitIndex] = Field(default_factory=set)
 
 
 @app.middleware("http")
@@ -74,7 +83,14 @@ def lessons():
 
 @app.get("/api/history")
 def history():
-    return {"version": 1, "events": store.read()}
+    events, known = store.snapshot()
+    return {"version": 1, "events": events, **({"known": known} if known else {})}
+
+
+@app.put("/api/known")
+def set_known(item: KnownConcept):
+    store.set_known(item.unit, item.known)
+    return True
 
 
 @app.post("/api/history")
@@ -85,7 +101,9 @@ def record(event: Event):
 
 @app.put("/api/history")
 def restore(backup: Backup):
-    store.replace(e.model_dump_json(exclude_none=True) for e in backup.events)
+    store.replace(
+        (e.model_dump_json(exclude_none=True) for e in backup.events), backup.known
+    )
     return True
 
 

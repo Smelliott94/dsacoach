@@ -34,12 +34,12 @@ Choose **Grade with GPT** on any exercise. This sends the question and your answ
 
 | Exercise | GPT rubric out of 10 |
 | --- | --- |
-| Explain | Mechanism 4, invariant 3, time and space 2, use case 1 |
+| Explanation | Mechanism 4, invariant 3, time and space 2, use case 1 |
 | Trace | Accuracy of the requested value or state 10. Equivalent values count and multi-part states can earn partial credit. |
-| Rebuild and Transfer | Correct behavior 6, explicit requirements 2, efficiency 2. Code alone is sufficient. |
-| Recognise | Approach 4, justification 3, expected costs 2, identifying the clue 1 |
+| Implementation and Transfer | Correct behavior 6, explicit requirements 2, efficiency 2. Code alone is sufficient. |
+| Recognition | Approach 4, justification 3, expected costs 2, identifying the clue 1 |
 
-- In Rebuild and Transfer, GPT grades a draft and shows a refinement of your approach followed by an interview recommendation. Generated Python examples are parsed for syntax and displayed without execution. Editing changes the draft and invalidates its grade.
+- In Implementation and Transfer, GPT grades a draft and shows a refinement of your approach followed by an interview recommendation. Generated Python examples are parsed for syntax and displayed without execution. Editing changes the draft and invalidates its grade.
 - **Run tests** keeps the editor open. **Submit & continue** or **Submit & finish** saves the tested version and any matching GPT grade. Only local tests determine code progress.
 - For other exercises, grading directly with GPT records the attempt. Independent scores of 8–10 pass, 5–7 repeat the interval, and lower scores or fundamental misconceptions schedule review tomorrow.
 - After self-grading or a local check, **Grade with GPT** attaches the grade without changing the saved result or schedule. You can also open a submission in **Progress** and select **Get feedback**. Older traces without a recorded input are available in history only.

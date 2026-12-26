@@ -23,6 +23,7 @@
 
 <div class="example">
   <small>PYTHON WALKTHROUGH · {i + 1} / {problem.frames.length}</small>
+  <div class="trace-call">Tracing <code>{problem.calls[0]}</code></div>
   <pre>{#each problem.code.trimEnd().split("\n") as line, j}<span
         class={j + 1 === frame.line ? "lit" : ""}>{line}</span
       >{/each}</pre>
@@ -99,6 +100,15 @@
 </div>
 
 <style>
+  .trace-call {
+    margin: 12px 0;
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .trace-call code {
+    padding: 2px 5px;
+  }
   span {
     display: block;
     padding: 1px 6px;

@@ -19,6 +19,7 @@
     testVerdict,
     type TestReport,
   } from "./runtime";
+  import ReviewCalendar from "./ReviewCalendar.svelte";
   import Trace from "./Trace.svelte";
   import {
     schedule,
@@ -36,8 +37,8 @@
   const nav = [
     "Today",
     "Roadmap",
-    "Learn",
-    "Practise",
+    "Lessons",
+    "Practice",
     "Challenge",
     "Progress",
   ];
@@ -51,6 +52,7 @@
   ];
   let course = $state<Unit[]>([]),
     events = $state<Attempt[]>([]),
+    known = $state<number[]>([]),
     page = $state(0),
     id = $state(0),
     step = $state(0);
@@ -120,13 +122,9 @@
   );
   let frame: HTMLIFrameElement;
   let plan = $derived(
-    schedule(course.length, events, Math.floor(now / 1000) * 1000),
+    schedule(course.length, events, Math.floor(now / 1000) * 1000, known),
   );
-  let target = $derived(
-    plan.due[0] ??
-      plan.next ??
-      plan.all.flat().sort((a, b) => a.due - b.due)[0],
-  );
+  let target = $derived(plan.target);
   let unit = $derived(course[id]),
     problem = $derived(step >= 3 ? unit.variant : unit.base),
     traceCase = $derived(unit.checkpoint.cases[traceIndex]),
@@ -166,17 +164,30 @@
     return [...counts].sort((a, b) => b[1] - a[1]);
   });
   let choices = $state<string[]>([]);
-  let reviews = $derived(
-    plan.all
-      .flat()
-      .filter((s) => s.due)
-      .sort((a, b) => a.due - b.due),
-  );
+  async function toggleKnown(index: number) {
+    if (busy) return;
+    const mark = !known.includes(index);
+    busy = true;
+    try {
+      await api.setKnown(index, mark);
+      known = mark ? [...known, index] : known.filter((i) => i !== index);
+      notice =
+        course[index].title +
+        (mark
+          ? " marked as known. Resume reviews from its lesson in Roadmap."
+          : " added back to practice.");
+    } catch (e) {
+      notice = String(e);
+    } finally {
+      busy = false;
+    }
+  }
   onMount(() => {
     Promise.all([api.course(), api.history()])
       .then(([c, h]) => {
         course = c;
         events = h.events;
+        known = h.known ?? [];
       })
       .catch((e) => (notice = String(e)));
     const t = setInterval(() => (now = Date.now()), 1000);
@@ -327,22 +338,26 @@
       const contrast = course.findIndex(
         (u) => u.title === last.answer.split(" — ")[0],
       );
-      if (contrast >= 0 && contrast !== id) return go(4, contrast, 3);
+      if (contrast >= 0 && contrast !== id && !known.includes(contrast))
+        return go(4, contrast, 3);
     }
     const pool = plan.all
       .map((row) => row[3])
-      .filter((s) => s.unit !== id || !mixed);
+      .filter((s) => !known.includes(s.unit) && (s.unit !== id || !mixed));
+    if (!pool.length) return go(0);
     const weak = pool.filter((s) => s.due && (!s.passed || s.due <= now));
     const a = weak.length ? weak : pool;
     go(4, a[Math.floor(Math.random() * a.length)].unit, 3);
   }
   function navigate(p: number) {
+    if (!target && (p === 2 || p === 3 || p === 4)) return go(1);
     if (p === 4) challenge();
-    else if (p === 2) go(p, target.unit, 0);
-    else if (p === 3) go(p, target.unit, target.step);
+    else if (p === 2 && target) go(p, target.unit, 0);
+    else if (p === 3 && target) go(p, target.unit, target.step);
     else go(p);
   }
   function resume() {
+    if (!target) return;
     go(target.step === 0 && !target.due ? 2 : 3, target.unit, target.step);
   }
   async function log(result: Attempt["result"], text = answer) {
@@ -439,7 +454,8 @@
     }
   }
   function advance() {
-    if (mixed) challenge();
+    if (known.includes(id)) go(0);
+    else if (mixed) challenge();
     else if (plan.due.length) resume();
     else if (step < 4) go(3, id, step + 1);
     else go(0);
@@ -457,7 +473,7 @@
   function download() {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
-      new Blob([JSON.stringify({ version: 1, events })], {
+      new Blob([JSON.stringify({ version: 1, events, known })], {
         type: "application/json",
       }),
     );
@@ -470,7 +486,9 @@
       return;
     try {
       await api.restore(JSON.parse(await file.text()));
-      events = (await api.history()).events;
+      const history = await api.history();
+      events = history.events;
+      known = history.known ?? [];
       historyCode = {};
       notice = "Backup restored.";
     } catch (e) {
@@ -479,13 +497,27 @@
   }
 </script>
 
-{#snippet examples(task: Problem)}
+{#snippet knownButton(index: number)}
+  <button
+    disabled={busy}
+    onclick={() => toggleKnown(index)}
+    title={known.includes(index)
+      ? "Include this concept in practice again"
+      : "Skip all exercises for this concept in scheduled practice and challenges"}
+  >
+    {known.includes(index) ? "Resume reviews" : "Mark as known"}
+  </button>
+{/snippet}
+
+{#snippet examples(task: Problem, limit = 3)}
   <div class="test-examples">
-    <strong>Passing examples</strong>
-    <pre>{task.tests
-        .slice(0, 3)
-        .map(([, expected], i) => task.calls[i] + " → " + py(expected))
-        .join("\n")}</pre>
+    <strong>{limit === 1 ? "Example" : "Worked examples"}</strong>
+    {#each task.tests.slice(0, limit) as [, expected], i}
+      <div class="worked-case">
+        <pre>{task.calls[i]} → {py(expected)}</pre>
+        {#if task.exampleNotes?.[i]}<p>{task.exampleNotes[i]}</p>{/if}
+      </div>
+    {/each}
   </div>
 {/snippet}
 
@@ -546,7 +578,7 @@
     {/if}
   {:else if page === 0}
     <header>
-      <h1>Today</h1>
+      <h1>{nav[page]}</h1>
       <span>
         {new Date(now).toLocaleDateString(undefined, {
           weekday: "long",
@@ -557,71 +589,105 @@
     </header>
     <section class="hero">
       <img src={trail} alt="" />
-      <small>{plan.due.length ? "DUE FOR REVIEW" : "YOUR NEXT SESSION"}</small>
-      <h2>
-        {target.step === 3 ? "Mystery pattern" : course[target.unit].title}
-      </h2>
-      <p>
-        {target.step === 3 ? "Mixed practice" : course[target.unit].phase} · {steps[
-          target.step
-        ]} · 20–30 min
-      </p>
-      <button class="primary" data-key="resume" onclick={resume}>
-        {events.length ? "Continue session" : "Start session"} &nbsp; →
-        <kbd aria-hidden="true">Enter</kbd>
-      </button>
+      {#if target}
+        <small>
+          {plan.due.length ? "DUE FOR REVIEW" : "YOUR NEXT SESSION"}
+        </small>
+        <h2>
+          {target.step === 3 ? "Mystery pattern" : course[target.unit].title}
+        </h2>
+        <p>
+          {target.step === 3 ? "Mixed practice" : course[target.unit].phase} · {steps[
+            target.step
+          ]} · 20–30 min
+        </p>
+        <button class="primary" data-key="resume" onclick={resume}>
+          {events.length ? "Continue session" : "Start session"} &nbsp; →
+          <kbd aria-hidden="true">Enter</kbd>
+        </button>
+        {#if target.step !== 3}{@render knownButton(target.unit)}{/if}
+      {:else}
+        <h2>All concepts marked as known</h2>
+        <p>Open a lesson in Roadmap to resume reviews.</p>
+        <button class="primary" onclick={() => go(1)}>View roadmap →</button>
+      {/if}
     </section>
     <div class="metrics">
       {#each [[today.length, "Attempts today"], [plan.due.length, "Reviews due"], [plan.mastered, "Concepts mastered"]] as metric, i}
         <button
           onclick={() =>
-            go(i === 1 && plan.due.length ? 3 : 5, target.unit, target.step)}
+            i === 1 && plan.due.length && target
+              ? go(3, target.unit, target.step)
+              : go(5)}
         >
           <span class={"badge c" + i}>{["✓", "↻", "☆"][i]}</span>
           <div><strong>{metric[0]}</strong>{metric[1]}</div>
         </button>
       {/each}
     </div>
-    <header>
-      <h2>Session plan</h2>
-      <button class="link" onclick={() => go(1)}>View roadmap →</button>
-    </header>
-    <section class="rows">
-      {#each steps as name, i}
-        <button onclick={() => go(i === 0 ? 2 : 3, target.unit, i)}>
-          <b class={plan.all[target.unit][i].passed ? "check" : ""}>
-            {plan.all[target.unit][i].passed ? "✓" : i + 1}
-          </b>
-          <div>
-            {name}
-            <p>
-              {[
-                "Study the idea and explain it in your own words",
-                "Trace how the algorithm changes state",
-                "Write the algorithm from memory",
-                "Pick an approach from an unlabelled question",
-                "Apply the idea to a different problem",
-              ][i]}
-            </p>
-          </div>
-          <span>{[4, 3, 8, 3, 10][i]} min　›</span>
-        </button>
-      {/each}
-    </section>
-  {:else if page === 1}
-    <h1>Roadmap</h1>
-    <p>
-      {finished} of {course.length * 5} exercises passed independently · Study in
-      order or choose a concept.
-    </p>
-    <progress max={course.length * 5} value={finished}></progress>
-    {#each phases as phase, j}
-      <h2>{String(j + 1).padStart(2, "0")}　{phase}</h2>
+    {#if target}
+      <header>
+        <h2>Session plan</h2>
+        <button class="link" onclick={() => go(1)}>View roadmap →</button>
+      </header>
       <section class="rows">
+        {#each steps as name, i}
+          <button onclick={() => target && go(i === 0 ? 2 : 3, target.unit, i)}>
+            <b class={plan.all[target.unit][i].passed ? "check" : ""}>
+              {plan.all[target.unit][i].passed ? "✓" : i + 1}
+            </b>
+            <div>
+              {name}
+              <p>
+                {[
+                  "Study the idea and explain it in your own words",
+                  "Trace how the algorithm changes state",
+                  "Write the algorithm from memory",
+                  "Pick an approach from an unlabelled question",
+                  "Apply the idea to a different problem",
+                ][i]}
+              </p>
+            </div>
+            <span>{[4, 3, 8, 3, 10][i]} min　›</span>
+          </button>
+        {/each}
+      </section>
+    {/if}
+  {:else if page === 1}
+    <h1>{nav[page]}</h1>
+    <p>
+      <strong>
+        {finished} of {course.length * steps.length} exercises passed independently.
+      </strong>
+      A check means your latest attempt at that exercise was an independent pass.
+      {#if known.length}Known concepts skip scheduled reviews and keep their
+        results.{/if}
+    </p>
+    <progress
+      aria-label="Exercises passed independently"
+      max={course.length * steps.length}
+      value={finished}
+    ></progress>
+    {#each phases as phase, j}
+      <h2 class="phase"><small>Phase {j + 1}</small>{phase}</h2>
+      <section class="rows roadmap">
         {#each course as u, i}{#if u.phase === phase}
             <button onclick={() => go(2, i, 0)}>
-              <div>{u.title}</div>
-              <span>{plan.all[i].filter((s) => s.passed).length} / 5　›</span>
+              <div class="concept">
+                <div>{u.title}{known.includes(i) ? " · Known" : ""}</div>
+                <div class="exercises">
+                  {#each steps as name, index}
+                    <em class={{ passed: plan.all[i][index].passed }}>
+                      {plan.all[i][index].passed ? "✓" : "○"}
+                      {name}
+                    </em>
+                  {/each}
+                </div>
+              </div>
+              <span>
+                {plan.all[i].filter((s) => s.passed).length} of {steps.length} exercises
+                passed　›
+              </span>
             </button>
           {/if}{/each}
       </section>
@@ -632,12 +698,15 @@
         PHASE {phases.indexOf(unit.phase) + 1} · {unit.phase}
       </small><button onclick={() => go(1)}>All topics</button>
     </header>
-    <h1>{unit.title}</h1>
+    <header>
+      <h1>{unit.title}</h1>
+      {@render knownButton(id)}
+    </header>
     {#if id > 0}<p>Suggested preparation · {course[id - 1].title}</p>{/if}
     <section>
       <p>{unit.lesson}</p>
       <strong>{unit.cost}</strong>
-      <h3>Worked example</h3>
+      <h3>Try it in Python</h3>
       <p>{unit.base.prompt}</p>
       {@render examples(unit.base)}
       {#key id}<Trace problem={unit.base} />{/key}
@@ -662,7 +731,7 @@
     </div>
   {:else if page === 5}
     <header>
-      <h1>Progress</h1>
+      <h1>{nav[page]}</h1>
       <div>
         <button onclick={download}>Export</button>
         <button onclick={() => document.getElementById("file")?.click()}>
@@ -676,6 +745,13 @@
         />
       </div>
     </header>
+    <h2>Review schedule</h2>
+    <ReviewCalendar
+      reviews={plan.reviews}
+      {course}
+      {now}
+      open={(unit, step) => go(3, unit, step)}
+    />
     <section>
       <h2>Independent recall</h2>
       {#each [...new Set(skills)] as skill}
@@ -703,16 +779,6 @@
             {count === 1 ? "assessment" : "assessments"}
           </p>{/each}
       </section>{/if}
-    <h2>Review schedule</h2>
-    <section class="rows">
-      {#each reviews as s}<button onclick={() => go(3, s.unit, s.step)}>
-          {s.step === 3 ? "Mystery pattern" : course[s.unit].title} · {steps[
-            s.step
-          ]}<span>
-            {s.due <= now ? "Due now" : new Date(s.due).toLocaleDateString()}
-          </span>
-        </button>{:else}<p>Complete an exercise to schedule a review.</p>{/each}
-    </section>
     <h2>Journal & submissions</h2>
     <input
       data-search
@@ -769,7 +835,7 @@
       </details>{/each}
   {:else}
     <header>
-      <h1>{mixed ? "Challenge" : steps[step]}</h1>
+      <h1>{mixed ? nav[page] : steps[step]}</h1>
       {#if mixed}<label>
           <input
             type="checkbox"
@@ -780,9 +846,14 @@
           />
           5 min timer {deadline ? remaining + "s" : ""}
         </label>
-      {:else if step !== 3}<button disabled={busy} onclick={() => go(1)}>
-          Change topic
-        </button>{/if}
+      {:else if step !== 3}<div class="actions">
+          {@render knownButton(id)}<button
+            disabled={busy}
+            onclick={() => go(1)}
+          >
+            Change topic
+          </button>
+        </div>{/if}
     </header>
     {#if !mixed}<div class="tabs">
         {#each steps as name, i}<button
@@ -800,14 +871,15 @@
       </div>{/if}
     <section>
       <small>
-        {step === 3 && !revealed ? "MIXED PATTERNS" : unit.title} · {skills[
+        {step === 3 && !revealed ? "MIXED PATTERNS" : unit.title} · {steps[
           step
         ]}
       </small>
       {#if step === 0}
         <h2>{unit.explain.title}</h2>
         <p>{unit.explain.instructions}</p>
-        <p>{unit.explain.example}</p>
+        <p>{unit.base.prompt}</p>
+        {@render examples(unit.base, 1)}
       {:else if step === 1}
         <h2>{unit.checkpoint.question}</h2>
         <pre>{traceCase.code.trimEnd()}</pre>
@@ -1014,15 +1086,18 @@
               disabled={busy}
               onclick={advance}
             >
-              {mixed
-                ? "Next challenge"
-                : plan.due.length
-                  ? "Next review"
-                  : step < 4
-                    ? "Continue"
-                    : "Finish session"} →
+              {known.includes(id)
+                ? "Finish session"
+                : mixed
+                  ? "Next challenge"
+                  : plan.due.length
+                    ? "Next review"
+                    : step < 4
+                      ? "Continue"
+                      : "Finish session"} →
               <kbd aria-hidden="true">{commands.submit}</kbd>
             </button>
+            {#if step === 3}{@render knownButton(id)}{/if}
             {#if !current?.assessment || step === 2 || step === 4}<button
                 disabled={busy}
                 onclick={() => {

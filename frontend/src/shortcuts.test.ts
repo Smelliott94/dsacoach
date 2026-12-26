@@ -127,12 +127,13 @@ it("cycles Python suggestions, accepts, indents, undoes and submits once", async
       getBoundingClientRect: () => new DOMRect(),
     }),
   );
-  const examples = document.querySelector(".test-examples pre")!;
-  expect(examples.textContent?.split("\n")).toEqual([
-    "solve([4, 2, 4, 1]) → 4",
-    "solve([3]) → 3",
-    "solve([]) → None",
+  const examples = document.querySelectorAll(".test-examples pre");
+  expect(Array.from(examples, (example) => example.textContent)).toEqual([
+    "solve([3, 8, 2, 5]) → 8",
+    "solve([-6, -2, -9]) → -2",
+    "solve([4, 7, 7, 1]) → 7",
   ]);
+  expect(document.querySelectorAll(".test-examples p")).toHaveLength(3);
   const editor = document.querySelector<HTMLElement>(".cm-content")!;
   const view = EditorView.findFromDOM(editor)!;
   const press = (k: string, opts: KeyboardEventInit = {}) =>
@@ -224,7 +225,7 @@ it("cycles Python suggestions, accepts, indents, undoes and submits once", async
   expect(posts.filter((p) => p.url === "/api/history")).toHaveLength(0);
   expect(document.querySelector(".cm-content")).toBeTruthy();
   await fireEvent.click(screen.getByText(/Submit & continue/));
-  await screen.findByRole("heading", { name: "Recognise" });
+  await screen.findByRole("heading", { name: "Recognition" });
   const saved = posts.filter((p) => p.url === "/api/history");
   expect(saved).toHaveLength(1);
   expect(saved[0].body).toMatchObject({
@@ -304,13 +305,13 @@ it("restores individual lesson drafts and protects inactive work on exit", async
     EditorView.findFromDOM(document.querySelector(".cm-content")!)!;
   await key("g");
   await key("p");
-  await tab("Rebuild");
+  await tab("Implementation");
   const code = "def solve(x):\n    best = None\n";
   const view = editor();
   view.dispatch({
     changes: { from: 0, to: view.state.doc.length, insert: code },
   });
-  await tab("Recognise");
+  await tab("Recognition");
   await key("2");
   const selected = document.querySelector(".actions .active")!.textContent;
   await fireEvent.input(screen.getByRole("textbox"), {
@@ -318,11 +319,11 @@ it("restores individual lesson drafts and protects inactive work on exit", async
   });
   await tab("Transfer");
   expect(editor().state.doc.toString()).toContain("pass");
-  await tab("Rebuild");
+  await tab("Implementation");
   expect(editor().state.doc.toString()).toBe(code);
-  await tab("Rebuild");
+  await tab("Implementation");
   expect(editor().state.doc.toString()).toBe(code);
-  await tab("Recognise");
+  await tab("Recognition");
   expect(document.querySelector(".actions .active")!.textContent).toBe(
     selected,
   );
@@ -335,16 +336,16 @@ it("restores individual lesson drafts and protects inactive work on exit", async
   expect(confirmExit).not.toHaveBeenCalled();
   await fireEvent.click(screen.getByText(course[1].title));
   await fireEvent.click(screen.getByRole("button", { name: /Test my recall/ }));
-  await tab("Rebuild");
+  await tab("Implementation");
   expect(editor().state.doc.toString()).toContain("pass");
   expect(posts).toHaveLength(0);
   cleanup();
   await setup();
   await key("g");
   await key("p");
-  await tab("Rebuild");
+  await tab("Implementation");
   expect(editor().state.doc.toString()).toBe(code);
-  await tab("Recognise");
+  await tab("Recognition");
   expect(
     document
       .querySelector(".actions .active")!
@@ -441,7 +442,7 @@ it("grades the draft, shows both approaches, and submits only the matching grade
   expect(posts.at(-1)?.body.test_result).toBe("passed");
   expect(posts.some((p) => p.url === "/api/history")).toBe(false);
   await fireEvent.click(screen.getByText(/Submit & continue/));
-  await screen.findByRole("heading", { name: "Recognise" });
+  await screen.findByRole("heading", { name: "Recognition" });
   expect(posts.at(-1)?.body).toMatchObject({
     answer: grade.interview_code,
     assessment: grade,

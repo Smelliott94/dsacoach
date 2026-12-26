@@ -85,3 +85,40 @@ def test_ruff_format():
             assert format_python(calls) == calls
             lines = problem["code"].splitlines()
             assert all(lines[f["line"] - 1].strip() for f in problem["frames"])
+
+
+def test_known_concepts(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "store", app.HistoryStore(tmp_path / "history.db"))
+    client = TestClient(app.app)
+    old = client.get("/api/history").json()
+    for known in (True, True, False):
+        assert client.put("/api/known", json={"unit": 0, "known": known}).is_success
+        snapshot = client.get("/api/history").json()
+        if known:
+            assert snapshot == {**old, "known": [0]}
+            backup = snapshot
+        else:
+            assert snapshot == old
+    assert client.put("/api/history", json=backup).is_success
+    assert client.get("/api/history").json() == backup
+    assert client.put("/api/history", json={**old, "known": [-1]}).status_code == 422
+    assert client.put("/api/history", json=old).is_success
+    assert client.get("/api/history").json() == old
+
+
+def test_worked_examples():
+    for unit in app.course:
+        for kind in ("base", "variant"):
+            task = unit[kind]
+            notes = task["exampleNotes"]
+            assert len(notes) == 3 and all(note.strip() for note in notes)
+            inputs = [value for value, _ in task["tests"][:3]]
+            assert len(set(map(repr, inputs))) == 3
+            assert task["frames"][0]["state"]["x"] == repr(inputs[0])
+            assert inputs[0] != task["tests"][0][1]
+
+
+def test_compaction_examples_show_the_edit():
+    unit = next(u for u in app.course if u["title"] == "In-place compaction")
+    assert unit["base"]["tests"][0] == [[0, 3, 0, 2], [3, 2, 0, 0]]
+    assert unit["variant"]["tests"][0] == [[1, 1, 2, 2, 1], [1, 2, 1]]
