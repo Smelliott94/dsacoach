@@ -114,3 +114,12 @@ def test_network_failure_never_falls_back(tmp_path, monkeypatch):
     response = TestClient(app.app).get("/api/history")
     assert response.status_code == 503 and "private" not in response.text
     assert not remote.path.exists()
+
+
+def test_upload_preserves_cards_with_no_attempts(remote):
+    local = HistoryStore(remote.path)
+    local.save_study("0:1:0", '{"id":"0:1:0","text":"Card answer"}')
+    assert remote.upload() == (0, 0)
+    assert remote.snapshot(True) == local.snapshot(True)
+    with pytest.raises(ValueError, match="already"):
+        remote.upload()

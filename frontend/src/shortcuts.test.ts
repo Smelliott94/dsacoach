@@ -230,11 +230,11 @@ it("cycles Python suggestions, accepts, indents, undoes and submits once", async
   expect(saved).toHaveLength(1);
   expect(saved[0].body).toMatchObject({
     step: 2,
-    result: "pass",
+    result: "help",
     answer: updated,
   });
   await key("[");
-  screen.getByText("Passed independently");
+  screen.getByText("Completed with support");
   screen.getByText("Grade with GPT");
 });
 
@@ -446,6 +446,6 @@ it("grades the draft, shows both approaches, and submits only the matching grade
   expect(posts.at(-1)?.body).toMatchObject({
     answer: grade.interview_code,
     assessment: grade,
-    result: "pass",
+    result: "help",
   });
 });

@@ -338,6 +338,30 @@ Exercise data follows as JSON.
 
 
 def evaluate(item, unit, local_result=None, trace_index=None):
+    rubric = {1: TraceGrade, 2: CodeGrade, 4: CodeGrade}.get(item.step, WrittenReview)
+    marks = structured(
+        item.model, rubric, prompt(item, unit, local_result, trace_index)
+    )
+    if isinstance(marks, TraceGrade):
+        return GradedTrace(**marks.model_dump(), model=item.model)
+    if isinstance(marks, CodeGrade):
+        if local_result == "failed":
+            marks.correctness = min(marks.correctness, 5)
+        score = marks.correctness + marks.requirements + marks.efficiency_points
+        return GradedCode(**marks.model_dump(), model=item.model, score=score)
+    score = marks.correctness + marks.reasoning + marks.complexity + marks.limitations
+    return Assessment(**marks.model_dump(), model=item.model, score=score)
+
+
+def outcome(review, assisted):
+    if (isinstance(review, Assessment) and review.fundamental) or review.score < 5:
+        return "miss"
+    if assisted or review.score < 8:
+        return "help"
+    return "pass"
+
+
+def structured(model, rubric, instructions):
     binary = cli()
     auth = authentication(binary)
     if auth != "chatgpt":
@@ -349,7 +373,6 @@ def evaluate(item, unit, local_result=None, trace_index=None):
                 "unavailable": "Check your Codex sign-in with codex login status. ChatGPT sign-in is required.",
             }[auth],
         )
-    rubric = {1: TraceGrade, 2: CodeGrade, 4: CodeGrade}.get(item.step, WrittenReview)
     with TemporaryDirectory() as directory:
         schema = Path(directory) / "rubric.json"
         schema.write_text(json.dumps(rubric.model_json_schema()), encoding="utf-8")
@@ -362,7 +385,7 @@ def evaluate(item, unit, local_result=None, trace_index=None):
             "-c",
             'forced_login_method="chatgpt"',
             "--model",
-            item.model,
+            model,
             "--sandbox",
             "read-only",
             "--ephemeral",
@@ -388,7 +411,7 @@ def evaluate(item, unit, local_result=None, trace_index=None):
         try:
             result = subprocess.run(
                 [*args, "-"],
-                input=prompt(item, unit, local_result, trace_index),
+                input=instructions,
                 env=environment(),
                 cwd=directory,
                 encoding="utf-8",
@@ -433,25 +456,8 @@ def evaluate(item, unit, local_result=None, trace_index=None):
             "Codex could not assess this answer. Check connectivity and ChatGPT sign-in or continue locally.",
         )
     try:
-        marks = rubric.model_validate_json(result.stdout)
+        return rubric.model_validate_json(result.stdout)
     except ValidationError as exc:
         raise HTTPException(
             502, "Incomplete assessment. Please retry or use the local check."
         ) from exc
-    if isinstance(marks, TraceGrade):
-        return GradedTrace(**marks.model_dump(), model=item.model)
-    if isinstance(marks, CodeGrade):
-        if local_result == "failed":
-            marks.correctness = min(marks.correctness, 5)
-        score = marks.correctness + marks.requirements + marks.efficiency_points
-        return GradedCode(**marks.model_dump(), model=item.model, score=score)
-    score = marks.correctness + marks.reasoning + marks.complexity + marks.limitations
-    return Assessment(**marks.model_dump(), model=item.model, score=score)
-
-
-def outcome(review, assisted):
-    if (isinstance(review, Assessment) and review.fundamental) or review.score < 5:
-        return "miss"
-    if assisted or review.score < 8:
-        return "help"
-    return "pass"

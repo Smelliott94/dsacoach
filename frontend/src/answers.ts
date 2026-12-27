@@ -64,7 +64,10 @@ export function restoreAnswer(
   );
   const last = attempts.at(-1);
   let traceIndex = 0;
-  let previous = last;
+  // A fresh review must never hydrate a previous submission or draft.
+  const recall = !!last && !retry;
+  const pendingDraft = recall ? draft : undefined;
+  if (last) draft = undefined;
   if (step === 1) {
     const index = draft?.traceIndex ?? last?.traceIndex;
     traceIndex =
@@ -73,12 +76,13 @@ export function restoreAnswer(
         : attempts.length % caseCount;
     // Trace values only make sense for the input they were written against.
     if (draft?.traceIndex !== traceIndex) draft = undefined;
-    previous = attempts.findLast((e) => e.traceIndex === traceIndex);
   }
-  const submitted = previous && submittedAnswer(previous);
+
   return {
-    answer: draft?.answer ?? submitted?.answer ?? starter(step),
-    choice: draft?.choice ?? submitted?.choice ?? "",
+    recall,
+    pendingDraft,
+    answer: draft?.answer ?? starter(step),
+    choice: draft?.choice ?? "",
     hint: draft?.hint ?? 0,
     supported: draft?.supported ?? false,
     traceIndex,

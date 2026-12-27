@@ -136,9 +136,12 @@ it("resurfaces only this concept’s earlier notes after submitting a review", a
   renderCourse(course, events);
   await click(/Continue session/);
   expect(screen.queryByText(events[2].answer)).toBeNull();
-  await click(/Check myself/);
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+  expect(screen.queryByText(events[0].answer)).toBeNull();
+  await click(/Reveal answer/);
+  screen.getByText(events[0].answer);
   expect(screen.queryByText(events[2].answer)).toBeNull();
-  await click(/Needs review/);
+  await click(/^Again$/);
   await screen.findByText(events[2].answer);
   expect(screen.queryByText(events[3].answer)).toBeNull();
   const earlier = screen.getByText("Earlier notes (1)");

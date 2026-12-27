@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, Field
 
 from backend import assessment
+from backend import study as learning
 from backend.assessment import (
     Assessment,
     CodeFeedback,
@@ -48,6 +49,12 @@ ConceptId = Annotated[int, Field(strict=True), AfterValidator(validate_unit)]
 
 
 class Event(BaseModel):
+    reviewId: str | None = Field(default=None, max_length=64)
+    rating: learning.Rating | None = None
+    suggestion: learning.Rating | None = None
+    assisted: bool | None = None
+    tested: bool | None = None
+    practiceOnly: bool | None = None
     unit: ConceptId
     step: int = Field(ge=0, le=4)
     result: Literal["pass", "help", "miss", "note"]
@@ -65,7 +72,8 @@ class KnownConcept(BaseModel):
 
 
 class Backup(BaseModel):
-    version: Literal[1]
+    version: Literal[1, 2]
+    study: list[learning.Card | learning.Interview] = Field(default_factory=list)
     events: list[Event]
     known: set[ConceptId] = Field(default_factory=set)
 
@@ -101,8 +109,10 @@ def lessons():
 
 @app.get("/api/history")
 def history():
-    events, known = store.snapshot()
+    events, known, records = store.snapshot(True)
     backup = {"version": 1, "events": events}
+    if records or any(e.get("reviewId") for e in events):
+        backup.update(version=2, study=records)
     if known:
         backup["known"] = known
     if store.url:
@@ -118,14 +128,16 @@ def set_known(item: KnownConcept):
 
 @app.post("/api/history")
 def record(event: Event):
-    store.append(event.model_dump_json(exclude_none=True))
+    store.append(event.model_dump_json(exclude_none=True), event.reviewId)
     return True
 
 
 @app.put("/api/history")
 def restore(backup: Backup):
     store.replace(
-        (e.model_dump_json(exclude_none=True) for e in backup.events), backup.known
+        (e.model_dump_json(exclude_none=True) for e in backup.events),
+        backup.known,
+        {r.id: r.model_dump_json() for r in backup.study},
     )
     return True
 
@@ -146,6 +158,47 @@ def exclusive_review():
 @app.get("/api/assessment/status")
 def assessment_status():
     return assessment.status()
+
+
+@app.put("/api/study")
+def save_study(record: learning.Card | learning.Interview):
+    store.save_study(record.id, record.model_dump_json())
+    return True
+
+
+@app.post("/api/interview")
+def generate(item: learning.Generate):
+    if item.unit not in by_id:
+        raise HTTPException(422, "Unknown topic")
+    with exclusive_review():
+        return learning.generate(item, by_id[item.unit]["title"])
+
+
+@app.post("/api/interview/grade")
+def interview_grade(item: learning.Interview):
+    if not item.attempts or not item.attempts[-1].explanation.strip():
+        raise HTTPException(422, "Include your explanation")
+    with exclusive_review():
+        return learning.grade(item)
+
+
+@app.post("/api/assessment/preview")
+def preview(item: assessment.Submission):
+    unit = by_id.get(item.unit)
+    if (
+        not unit
+        or not item.answer.strip()
+        or (
+            item.step == 1
+            and (
+                item.traceIndex is None
+                or item.traceIndex >= len(unit["checkpoint"]["cases"])
+            )
+        )
+    ):
+        raise HTTPException(422, "Check the exercise and answer.")
+    with exclusive_review():
+        return assessment.evaluate(item, unit, trace_index=item.traceIndex)
 
 
 @app.post("/api/assessment/code")

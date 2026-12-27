@@ -2,7 +2,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 
 export default {
   // Only the app is served on the main origin. The runner has its own build.
-  publicDir: false,
+  publicDir: "public",
   build: {
     outDir: "dist/site",
     rollupOptions: {

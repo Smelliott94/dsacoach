@@ -120,7 +120,7 @@ it("shows code behavior and costs without a second grade or forced advice", () =
   ).toBeNull();
 });
 
-it("offers optional feedback after self-grading and reuses the submitted answer", async () => {
+it("offers optional feedback after self-grading and hides the submission on a fresh review", async () => {
   const requests = await setup();
   await click(/Check myself/);
   await click(/Yes, all three/);
@@ -133,9 +133,9 @@ it("offers optional feedback after self-grading and reuses the submitted answer"
   await click(/Progress/);
   expect(document.querySelectorAll("main details")).toHaveLength(1);
   await click(/Try again/);
-  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
-    requests[0].answer,
-  );
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+  await click(/Reveal answer/);
+  screen.getByText(requests[0].answer);
 });
 
 it("allows analysis from history without creating an extra submission", async () => {

@@ -29,6 +29,12 @@ export type Unit = {
   variant: Problem;
 };
 export type Attempt = {
+  reviewId?: string;
+  rating?: import("./study").Rating;
+  suggestion?: import("./study").Rating;
+  assisted?: boolean;
+  tested?: boolean;
+  practiceOnly?: boolean;
   traceIndex?: number;
   assessment?: Assessment;
   unit: number;
@@ -70,20 +76,43 @@ export function schedule(
     })),
   );
   const byId = Object.fromEntries(all.map((row) => [row[0].unit, row]));
+  // Replay by submission order. An intervening exercise unlocks one retry,
+  // which must not cancel the next day's scheduled recall.
+  const again = new Map<
+    string,
+    { unit: number; step: number; time: number; index: number }
+  >();
+  let index = 0;
   for (const e of events) {
     if (e.result === "note" || !byId[e.unit]) continue;
     const s = byId[e.unit][e.step];
+    if (e.practiceOnly) continue;
+    const key = e.unit + ":" + e.step;
+    const retry = again.get(key);
+    again.delete(key);
+    index++;
+    if (retry && e.time < s.due) continue;
+    if (e.rating === "Again")
+      again.set(key, { unit: e.unit, step: e.step, time: e.time, index });
+    if (e.rating && e.time < s.due && e.result === "pass") continue;
     s.passed = e.result === "pass";
     s.retained = s.passed && (s.retained || (s.level >= 4 && e.time >= s.due));
     if (e.result === "miss") s.level = 0;
-    else if (!s.passed) s.level = Math.max(s.level, 0);
+    else if (!s.passed) s.level = e.rating ? 0 : Math.max(s.level, 0);
     else if (!s.due || e.time >= s.due)
-      s.level = Math.min(delays.length - 1, s.level + 1);
+      s.level = Math.min(
+        delays.length - 1,
+        s.level + (e.rating === "Easy" ? 2 : 1),
+      );
     s.due = e.time + delays[s.level] * day;
   }
   const active = all.filter((row) => !known.includes(row[0].unit)).flat();
   const reviews = active.filter((s) => s.due).sort((a, b) => a.due - b.due);
   const due = reviews.filter((s) => s.due <= now);
+  const repeat = [...again.values()].find(
+    (r) => index > r.index && now < r.time + day && !known.includes(r.unit),
+  );
+  if (repeat) due.unshift(byId[repeat.unit][repeat.step]);
   const next = active.find((s) => !s.due);
   return {
     all,

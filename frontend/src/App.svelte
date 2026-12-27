@@ -12,7 +12,11 @@
     restoreAnswer,
     starter,
   } from "./answers";
-  import { api } from "./api";
+  import Concept from "./Concept.svelte";
+  import Recall from "./Recall.svelte";
+  import InterviewRoom from "./InterviewRoom.svelte";
+  import { readiness, success, type RecordData, type Interview } from "./study";
+  import { api, request } from "./api";
   import {
     runPython,
     runnerOrigin,
@@ -73,6 +77,63 @@
     saved = $state(""),
     traceIndex = $state(0);
   let current = $state<Attempt>();
+  let records = $state<RecordData[]>([]);
+  const interviews = $derived(
+    records.filter((r): r is Interview => "puzzle" in r),
+  );
+  const readinessStats = $derived(readiness(interviews, now));
+  async function persist(record: RecordData) {
+    await request("study", "PUT", record);
+    records = [...records.filter((r) => r.id !== record.id), record];
+  }
+  let recall = $state(false),
+    failed = $state(false),
+    editing = $state(false),
+    cardText = $state("");
+  let pendingDraft = $state<ReturnType<typeof loadDraft>>();
+  const cardId = $derived([id, step, step === 1 ? traceIndex : 0].join(":"));
+  const card = $derived.by(() => {
+    const found = records.find((r) => r.id === cardId);
+    if (found && "text" in found) return found.text;
+    return (
+      events.findLast(
+        (e) =>
+          e !== current &&
+          e.unit === id &&
+          e.step === step &&
+          e.result !== "note" &&
+          e.answer.trim() &&
+          (step !== 1 || e.traceIndex === traceIndex),
+      )?.answer ?? ""
+    );
+  });
+  async function saveCard() {
+    busy = true;
+    try {
+      await persist({ id: cardId, text: cardText });
+      editing = false;
+      notice = "Card saved.";
+    } catch (e) {
+      notice = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+  async function saveReview(event: Attempt) {
+    await api.record(event);
+    reviewed(event);
+  }
+  function resumeDraft() {
+    if (
+      !pendingDraft ||
+      (step === 1 && !unit.checkpoint.cases[pendingDraft.traceIndex])
+    )
+      return;
+    ({ answer, choice, hint, supported, traceIndex } = pendingDraft);
+    supported = true;
+    if (step === 3) choices = recognitionChoices(course, id, choice);
+    pendingDraft = undefined;
+  }
   const reviewNotes = $derived.by(() => {
     if (!done || !current) return [];
     const index = events.indexOf(current);
@@ -130,7 +191,7 @@
       ? preview.grade
       : undefined,
   );
-  let frame: HTMLIFrameElement;
+  let frame = $state<HTMLIFrameElement>()!;
   let plan = $derived(
     schedule(
       course.map((u) => u.id),
@@ -174,6 +235,7 @@
     for (const e of events)
       if (
         e.step === 3 &&
+        e.answer.includes(" — ") &&
         e.result === "miss" &&
         e.answer.split(" — ")[0] !== lessonTitle(e.unit)
       ) {
@@ -209,6 +271,7 @@
         course = c;
         id = c[0].id;
         events = h.events;
+        records = h.study ?? [];
         known = h.known ?? [];
       })
       .catch((e) => (notice = String(e)));
@@ -232,8 +295,16 @@
   }
 
   $effect(() => {
-    if ((page !== 3 && !mixed) || done) return;
-    const previous = latest && submittedAnswer(latest);
+    if ((page !== 3 && !mixed) || done || revealed) return;
+    if (
+      (recall || pendingDraft) &&
+      !choice &&
+      answer === starter(step) &&
+      !hint &&
+      !supported
+    )
+      return;
+    const previous = !recall && latest ? submittedAnswer(latest) : undefined;
     const changed =
       answer !== (previous?.answer ?? starter(step)) ||
       choice !== (previous?.choice ?? "") ||
@@ -241,7 +312,7 @@
       supported ||
       (step === 1 && latest && latest.traceIndex !== traceIndex);
     try {
-      if (changed && (answer.trim() || choice || (step === 1 && hint))) {
+      if (changed && (answer.trim() || choice || hint || supported)) {
         storeDraft(id, step, {
           answer,
           choice,
@@ -275,6 +346,11 @@
       showReference,
       traceIndex,
       note,
+      recall,
+      failed,
+      pendingDraft,
+      editing,
+      cardText,
       unfinished: !done && (!!choice || answer !== starter(step)),
     };
   }
@@ -291,6 +367,11 @@
     if (!sameLesson || retry) {
       const leaving = sameLesson ? [] : [...lessonTabs.values()];
       if (page === 3 || mixed) leaving.push(active);
+      if (
+        leaving.some((t) => t.editing) &&
+        !confirm("Discard unsaved card edits?")
+      )
+        return false;
       const hasNote = leaving.some((tab) => tab.note.trim());
       const hasDraft =
         (draftError || mixed) && leaving.some((tab) => tab.unfinished);
@@ -314,6 +395,11 @@
     if (tab) lessonTabs.delete(s);
     historyReview = undefined;
     page = p;
+    recall = tab?.recall ?? false;
+    failed = tab?.failed ?? false;
+    editing = tab?.editing ?? false;
+    cardText = tab?.cardText ?? "";
+    pendingDraft = tab?.pendingDraft;
     id = i;
     step = s;
     serial++;
@@ -341,14 +427,22 @@
       } catch {
         draftError = true;
       }
-      ({ answer, choice, hint, supported, traceIndex } = restoreAnswer(
-        events,
-        i,
-        s,
-        byId[i].checkpoint.cases.length,
-        retry,
-        draft,
-      ));
+      ({ answer, choice, hint, supported, traceIndex, recall, pendingDraft } =
+        restoreAnswer(
+          events,
+          i,
+          s,
+          byId[i].checkpoint.cases.length,
+          retry,
+          draft,
+        ));
+      if (p === 4 && draft && !recall) {
+        pendingDraft = draft;
+        answer = "";
+        choice = "";
+        hint = 0;
+        supported = false;
+      }
       choices = s === 3 ? recognitionChoices(course, i, choice) : [];
     }
     window.scrollTo(0, 0);
@@ -433,7 +527,8 @@
   }
   let historyCode = $state<Record<number, string>>({});
   function canGrade(event: Attempt) {
-    if (event.result === "note") return false;
+    if (event.result === "note" || !event.answer.trim() || event.practiceOnly)
+      return false;
     if (event.step === 1 && event.traceIndex === undefined) return false;
     if (!event.assessment) return true;
     if (event.step === 2 || event.step === 4)
@@ -475,6 +570,10 @@
     report = undefined;
     try {
       report = await runPython(frame, answer, $state.snapshot(problem.tests));
+      if (testVerdict(report) === false) {
+        failed = true;
+        supported = true;
+      }
     } finally {
       busy = false;
     }
@@ -482,8 +581,12 @@
   function advance() {
     if (known.includes(id)) go(0);
     else if (mixed) challenge();
-    else if (plan.due.length) resume();
-    else if (step < 4) go(3, id, step + 1);
+    else if (current?.practiceOnly) go(0);
+    else if (plan.due.length) {
+      if (target?.unit === id && lessonTabs.get(target.step)?.done)
+        lessonTabs.delete(target.step);
+      resume();
+    } else if (step < 4) go(3, id, step + 1);
     else go(0);
   }
   async function submitCode() {
@@ -493,16 +596,17 @@
   }
   function forSkill(skill: string) {
     return events.filter(
-      (e) => e.result !== "note" && skills[e.step] === skill,
+      (e) => e.result !== "note" && !e.practiceOnly && skills[e.step] === skill,
     );
   }
   async function download() {
-    let backup = { version: 1, events, known };
+    let backup = { version: 2, events, known, study: records };
     if (remote) {
       try {
         const latest = await api.history();
         backup = {
-          version: 1,
+          version: 2,
+          study: latest.study ?? [],
           events: latest.events,
           known: latest.known ?? [],
         };
@@ -530,6 +634,8 @@
       await api.restore(JSON.parse(await file.text()));
       const history = await api.history();
       events = history.events;
+      records = history.study ?? [];
+      lessonTabs.clear();
       known = history.known ?? [];
       historyCode = {};
       notice = "Backup restored.";
@@ -601,6 +707,13 @@
           <path d={icons[i]} />
         </svg>{n}<kbd aria-hidden="true">G {destinations[i].toUpperCase()}</kbd>
       </button>{/each}
+    <button
+      class={{ active: page === 6 }}
+      disabled={busy || !course.length}
+      onclick={() => go(6)}
+    >
+      Interview
+    </button>
   </nav>
   <Shortcuts {nav} />
   <footer>
@@ -656,6 +769,11 @@
         <button class="primary" onclick={() => go(1)}>View roadmap →</button>
       {/if}
     </section>
+    {#if readinessStats.due.length}<section>
+        <h2>Interview follow-up</h2>
+        <p>{readinessStats.due.length} topics ready for a fresh problem.</p>
+        <button onclick={() => go(6)}>Open interview practice</button>
+      </section>{/if}
     <div class="metrics">
       {#each [[today.length, "Attempts today"], [plan.due.length, "Reviews due"], [plan.mastered, "Concepts mastered"]] as metric, i}
         <button
@@ -717,6 +835,7 @@
       <section class="rows roadmap">
         {#each course as u}{#if u.phase === phase}
             <button onclick={() => go(2, u.id, 0)}>
+              <Concept id={u.id} />
               <div class="concept">
                 <div>{u.title}{known.includes(u.id) ? " · Known" : ""}</div>
                 <div class="exercises">
@@ -743,7 +862,7 @@
       </small><button onclick={() => go(1)}>All topics</button>
     </header>
     <header>
-      <h1>{unit.title}</h1>
+      <h1><Concept {id} />{unit.title}</h1>
       {@render knownButton(id)}
     </header>
     {#if unit.prerequisite !== null}<p>
@@ -791,6 +910,35 @@
         />
       </div>
     </header>
+    <section>
+      <h2>Interview readiness</h2>
+      {#if readinessStats.recent.length}<strong>
+          {Math.round(
+            (100 * readinessStats.passed) / readinessStats.recent.length,
+          )}% · {readinessStats.passed} of {readinessStats.recent.length} independent
+          solutions
+        </strong>
+        <p>
+          {readinessStats.topics} topics · Last 20 graded first attempts, including
+          give-ups.
+        </p>
+        {#each course as topic}
+          {#if readinessStats.recent.some((i) => i.unit === topic.id)}
+            <div class="interview-row">
+              <Concept id={topic.id} />{topic.title}
+              <strong>
+                {readinessStats.recent.filter(
+                  (i) => i.unit === topic.id && success(i.attempts[0]),
+                ).length} / {readinessStats.recent.filter(
+                  (i) => i.unit === topic.id,
+                ).length}
+              </strong>
+            </div>
+          {/if}
+        {/each}
+      {:else}<p>Complete a fresh interview to see your score.</p>{/if}
+      <button onclick={() => go(6)}>Interview practice</button>
+    </section>
     <h2>Review schedule</h2>
     <ReviewCalendar
       reviews={plan.reviews}
@@ -837,9 +985,8 @@
         }}
       >
         <summary>
-          {lessonTitle(e.unit)} · {steps[e.step]} · {e.result} · {new Date(
-            e.time,
-          ).toLocaleString()}
+          <Concept id={e.unit} />{lessonTitle(e.unit)} · {steps[e.step]} · {e.result}
+          · {new Date(e.time).toLocaleString()}
         </summary>
         {#if e.step === 1 && e.traceIndex !== undefined && byId[e.unit]?.checkpoint.cases[e.traceIndex]}
           <p>{byId[e.unit].checkpoint.question}</p>
@@ -847,6 +994,11 @@
               e.traceIndex
             ].code.trimEnd()}</pre>
         {/if}
+        {#if e.rating}<p>
+            {e.rating}{e.suggestion
+              ? " · GPT suggested " + e.suggestion
+              : ""}{e.practiceOnly ? " · Practice only" : ""}
+          </p>{/if}
         <pre>{e.result !== "note" && [2, 4].includes(e.step)
             ? (historyCode[events.indexOf(e)] ?? "Formatting…")
             : e.answer}</pre>
@@ -881,13 +1033,23 @@
             Try again
           </button>{/if}
       </details>{/each}
+  {:else if page === 6}
+    <InterviewRoom
+      {course}
+      {events}
+      {interviews}
+      {frame}
+      {persist}
+      bind:busy
+      {now}
+    />
   {:else}
     <header>
       <h1>{mixed ? nav[page] : steps[step]}</h1>
       {#if mixed}<label>
           <input
             type="checkbox"
-            disabled={done || busy}
+            disabled={revealed || busy}
             bind:checked={timed}
             onchange={(e) =>
               (deadline = e.currentTarget.checked ? Date.now() + 300000 : 0)}
@@ -918,11 +1080,14 @@
           </button>{/each}
       </div>{/if}
     <section>
-      <small>
-        {step === 3 && !revealed ? "MIXED PATTERNS" : unit.title} · {steps[
-          step
-        ]}
-      </small>
+      <div class="topic-heading">
+        <small>
+          {step === 3 && !revealed ? "MIXED PATTERNS" : unit.title} · {steps[
+            step
+          ]}
+        </small>
+        {#if step !== 3 || revealed}<Concept {id} large />{/if}
+      </div>
       {#if step === 0}
         <h2>{unit.explain.title}</h2>
         <p>{unit.explain.example}</p>
@@ -936,6 +1101,11 @@
       {:else}
         <h2>{step === 3 ? unit.recognition : problem.prompt}</h2>
       {/if}
+      {#if pendingDraft && !revealed && !choice && answer === starter(step)}<button
+          onclick={resumeDraft}
+        >
+          Resume saved draft
+        </button>{/if}
       {#if step === 3}
         <p>
           Choose the closest approach. Explain the clue, why it works and the
@@ -945,7 +1115,7 @@
           {#each choices as c, i}<button
               data-key={"choice-" + (i + 1)}
               class={choice === c ? "active" : ""}
-              disabled={done || busy}
+              disabled={revealed || busy}
               onclick={() => (choice = c)}
             >
               <kbd aria-hidden="true">{i + 1}</kbd>
@@ -954,7 +1124,9 @@
         </div>
       {:else if step === 2 || step === 4}
         {@render examples(problem)}
-        {#if done}<pre>{current?.answer}</pre>{:else}<div inert={busy}>
+        {#if revealed}<pre>{current?.answer ?? answer}</pre>{:else}<div
+            inert={busy}
+          >
             {#key serial}<Editor bind:value={answer} />{/key}
           </div>{/if}
       {/if}
@@ -965,31 +1137,51 @@
       {#if draftError}<p role="alert">
           This browser could not save your draft. Copy it before leaving.
         </p>{/if}
-      {#if supported}<p>This revision counts as supported practice.</p>{/if}
+      {#if supported}<p>This attempt counts as supported practice.</p>{/if}
+      {#if recall && !revealed}<p class="recall-guide">
+          {step === 2 || step === 4
+            ? "Test your own code before you reveal the solution."
+            : "Recall it aloud, mentally or in writing. Reveal when you’re ready to compare."}
+        </p>{/if}
       {#if !done && !revealed}
         <div class="actions">
-          <button
-            class="primary"
-            data-key="submit"
-            disabled={busy || !answer.trim() || (step === 3 && !choice)}
-            onclick={() =>
-              step === 0
-                ? (revealed = true)
-                : step === 1
-                  ? grade(matchesTrace())
-                  : step === 3
-                    ? grade(choice === unit.title)
-                    : run()}
-          >
-            {busy
-              ? "Working…"
-              : step === 2 || step === 4
-                ? "Run tests"
-                : step === 0
-                  ? "Check myself"
-                  : "Check answer"}
-            <kbd aria-hidden="true">{commands.submit}</kbd>
-          </button>
+          {#if recall}<button
+              class={{ primary: step !== 2 && step !== 4 }}
+              disabled={busy}
+              data-key={step === 2 || step === 4 ? undefined : "submit"}
+              onclick={() => {
+                if (deadline && !remaining) supported = true;
+                deadline = 0;
+                revealed = true;
+                clearDraft();
+              }}
+            >
+              Reveal answer
+            </button>{/if}
+          {#if !recall || step === 2 || step === 4}
+            <button
+              class="primary"
+              data-key="submit"
+              disabled={busy || !answer.trim() || (step === 3 && !choice)}
+              onclick={() =>
+                step === 0
+                  ? (revealed = true)
+                  : step === 1
+                    ? grade(matchesTrace())
+                    : step === 3
+                      ? grade(choice === unit.title)
+                      : run()}
+            >
+              {busy
+                ? "Working…"
+                : step === 2 || step === 4
+                  ? "Run tests"
+                  : step === 0
+                    ? "Check myself"
+                    : "Check answer"}
+              <kbd aria-hidden="true">{commands.submit}</kbd>
+            </button>
+          {/if}
           {#if step === 2 || step === 4}<button
               disabled={busy}
               data-key="format"
@@ -1007,7 +1199,7 @@
             </button>{/if}
         </div>
       {/if}
-      {#if (!revealed && !draftGrade) || (done && current && !current.assessment)}
+      {#if !recall && ((!revealed && !draftGrade) || (done && current && !current.assessment))}
         {#key serial}<Assess
             unit={id}
             {step}
@@ -1018,7 +1210,10 @@
             previous={current}
             {traceIndex}
             {verdict}
-            onpreview={(grade) => (preview = { grade, code: answer, verdict })}
+            onpreview={(grade) => {
+              preview = { grade, code: answer, verdict };
+              if (verdict !== true) supported = true;
+            }}
             onreview={reviewed}
           />{/key}
       {/if}
@@ -1028,7 +1223,7 @@
           Draft grade only. Local tests determine your result when you submit.
         </p>
       {/if}
-      {#if current?.assessment}
+      {#if current?.assessment && !recall}
         <Feedback
           {step}
           review={current.assessment}
@@ -1049,7 +1244,15 @@
         </p>{/if}
       {#if hint > 1}<p>{unit.lesson}</p>{/if}
       {#if hint === 3}<pre>{problem.code}</pre>{/if}
-      {#if !done && (step === 2 || step === 4)}
+      {#if recall && !revealed && (step === 2 || step === 4) && report}
+        <p>
+          {verdict === true
+            ? "All tests passed."
+            : verdict === false
+              ? "Tests failed."
+              : "Run tests again to check the current code."}
+        </p>
+      {:else if !done && !recall && (step === 2 || step === 4)}
         <p role="status">
           {#if verdict !== undefined}
             {verdict ? "All tests passed." : "Tests failed."}
@@ -1074,7 +1277,7 @@
             ? ""
             : " · expected " + row.want}</pre>
       {/each}
-      {#if !done && verdict !== undefined}
+      {#if !recall && !done && verdict !== undefined}
         <button class="primary" disabled={busy} onclick={submitCode}>
           {step === 4 && !plan.due.length
             ? "Submit & finish"
@@ -1083,35 +1286,82 @@
       {/if}
       {#if revealed}
         <hr />
+        {#if recall}
+          <h3>Your saved answer</h3>
+          {#if editing}
+            <textarea
+              disabled={busy}
+              maxlength="100000"
+              aria-label="Card answer"
+              bind:value={cardText}></textarea>
+            <button disabled={busy || !cardText.trim()} onclick={saveCard}>
+              Save card
+            </button>
+            <button disabled={busy} onclick={() => (editing = false)}>
+              Cancel
+            </button>
+          {:else}
+            {#if card}<pre>{card}</pre>{:else}<p>
+                No previous written answer.
+              </p>{/if}
+            <button
+              onclick={() => {
+                cardText = card || (answer === starter(step) ? "" : answer);
+                editing = true;
+              }}
+            >
+              Edit card
+            </button>
+          {/if}
+          <h3>Reference answer</h3>
+          {#if step === 2 || step === 4}<pre>{problem.code}</pre>{/if}
+        {/if}
         {#if done}<h2>
-            {saved === "pass"
-              ? "Passed independently"
-              : saved === "help"
-                ? current?.assessment &&
-                  "fundamental" in current.assessment &&
-                  current.assessment.score < 8
-                  ? "Partial understanding"
-                  : "Completed with support"
-                : "Keep practising"}
+            {current?.practiceOnly
+              ? "Practice recorded"
+              : saved === "pass"
+                ? "Passed independently"
+                : saved === "help"
+                  ? current?.assessment &&
+                    "fundamental" in current.assessment &&
+                    current.assessment.score < 8
+                    ? "Partial understanding"
+                    : "Completed with support"
+                  : "Keep practising"}
           </h2>
           <p>
-            Next review · {new Date(
+            {current?.practiceOnly ? "Schedule unchanged" : "Next review"} · {new Date(
               plan.byId[id][step].due,
             ).toLocaleDateString()}
           </p>{/if}
         {#if step === 1}
           <pre>Expected {py(traceCase.answer)}</pre>
           <p>{unit.checkpoint.why}</p>
-        {:else if !current?.assessment || showReference || step === 2 || step === 4}
+        {:else if recall || !current?.assessment || showReference || step === 2 || step === 4}
           <h3>{unit.title}</h3>
           <p>{unit.lesson}</p>
           <strong>{unit.cost}</strong>
-          {#if step === 3 && choice !== unit.title}<p>
+          {#if step === 3 && choice && choice !== unit.title}<p>
               Compare with {choice} — {course.find((u) => u.title === choice)
                 ?.lesson}
             </p>{/if}
         {/if}
-        {#if step === 0 && !done}<p>
+        {#if recall && !done}
+          {#key serial}<Recall
+              unit={id}
+              {step}
+              {traceIndex}
+              {answer}
+              {choice}
+              {verdict}
+              {failed}
+              assisted={supported || hint > 0 || !!(deadline && !remaining)}
+              incorrect={(step === 1 && !!answer.trim() && !matchesTrace()) ||
+                (step === 3 && !!choice && choice !== unit.title)}
+              bind:busy
+              save={saveReview}
+            />{/key}
+        {:else if step === 0 && !done}<p>
             Did you describe a use case, how each step preserves your guarantee,
             and the time and space costs?
           </p>
@@ -1155,7 +1405,7 @@
               disabled={busy}
               onclick={advance}
             >
-              {known.includes(id)
+              {known.includes(id) || current?.practiceOnly
                 ? "Finish session"
                 : mixed
                   ? "Next challenge"

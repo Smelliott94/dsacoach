@@ -1,6 +1,6 @@
 import type { Attempt, Unit } from "./model";
 
-async function request<T>(
+export async function request<T>(
   path: string,
   method = "GET",
   data?: unknown,
@@ -10,7 +10,7 @@ async function request<T>(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   });
-  if (response.status === 503) {
+  if (!response.ok && response.status !== 422) {
     const error = await response.json();
     throw new Error(error.detail);
   }
@@ -25,7 +25,8 @@ export const api = {
   course: () => request<Unit[]>("course"),
   history: () =>
     request<{
-      version: 1;
+      version: 1 | 2;
+      study?: import("./study").RecordData[];
       events: Attempt[];
       known?: number[];
       storage?: "turso";

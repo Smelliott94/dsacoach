@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Concept from "./Concept.svelte";
   import { steps, type Unit } from "./model";
 
   type Review = { unit: number; step: number; due: number };
@@ -128,6 +129,7 @@
     {#each agenda as review}
       <button class="item" onclick={() => open(review.unit, review.step)}>
         <span>
+          {#if review.step !== 3}<Concept id={review.unit} />{/if}
           {review.step === 3
             ? "Mystery pattern"
             : course.find((u) => u.id === review.unit)?.title}

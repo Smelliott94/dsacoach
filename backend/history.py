@@ -29,6 +29,15 @@ def insert_progress(con, events, known):
             con.execute(sql + ",".join(["(?)"] * len(batch)), batch)
 
 
+def read_study(con):
+    return dict(con.execute("SELECT id, data FROM study ORDER BY id"))
+
+
+def insert_study(con, records):
+    for key, value in records.items():
+        con.execute("INSERT INTO study VALUES (?, ?)", (key, value))
+
+
 class HistoryStore:
     def __init__(self, path: Path, *, url=None, token=None):
         self.path = path
@@ -68,14 +77,24 @@ class HistoryStore:
                 con.execute(
                     "CREATE TABLE IF NOT EXISTS known (unit INTEGER PRIMARY KEY)"
                 )
+                con.execute(
+                    "CREATE TABLE IF NOT EXISTS study (id TEXT PRIMARY KEY, data TEXT NOT NULL)"
+                )
                 self._initialized = True
             yield con
 
-    def snapshot(self):
+    def save_study(self, key, data):
+        with self.connection() as con:
+            con.execute("INSERT OR REPLACE INTO study VALUES (?,?)", (key, data))
+
+    def snapshot(self, include_study=False):
         with self.connection() as con:
             con.execute("BEGIN")
             events, known = read_progress(con)
-            return [json.loads(event) for event in events], known
+            result = ([json.loads(event) for event in events], known)
+            if include_study:
+                return *result, [json.loads(v) for v in read_study(con).values()]
+            return result
 
     def upload(self):
         if not self.url:
@@ -85,20 +104,28 @@ class HistoryStore:
         ) as local:
             local.execute("BEGIN")
             events, known = read_progress(local)
-        if not events and not known:
+            records = (
+                read_study(local)
+                if local.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='study'"
+                ).fetchone()
+                else {}
+            )
+        if not events and not known and not records:
             raise ValueError("There is no local progress to upload.")
         for event in events:
             json.loads(event)
         with self.connection() as con:
             con.execute("BEGIN IMMEDIATE")
             if con.execute(
-                "SELECT EXISTS(SELECT 1 FROM history) OR EXISTS(SELECT 1 FROM known)"
+                "SELECT EXISTS(SELECT 1 FROM history) OR EXISTS(SELECT 1 FROM known) OR EXISTS(SELECT 1 FROM study)"
             ).fetchone()[0]:
                 raise ValueError(
                     "Turso already contains progress. Nothing was replaced."
                 )
             insert_progress(con, events, known)
-            if read_progress(con) != (events, known):
+            insert_study(con, records)
+            if read_progress(con) != (events, known) or read_study(con) != records:
                 raise ValueError("Upload verification failed. Rolled back changes.")
         return len(events), len(known)
 
@@ -109,15 +136,24 @@ class HistoryStore:
             else:
                 con.execute("DELETE FROM known WHERE unit=?", (unit,))
 
-    def append(self, event: str):
+    def append(self, event: str, review_id=None):
         with self.connection() as con:
+            if review_id:
+                con.execute("BEGIN IMMEDIATE")
+                if con.execute(
+                    "SELECT 1 FROM history WHERE json_extract(event,'$.reviewId')=?",
+                    (review_id,),
+                ).fetchone():
+                    return
             con.execute("INSERT INTO history VALUES (?)", (event,))
 
-    def replace(self, events, known=()):
+    def replace(self, events, known=(), records=None):
         with self.connection() as con:
             con.execute("BEGIN IMMEDIATE")
             con.execute("DELETE FROM history")
             con.execute("DELETE FROM known")
+            con.execute("DELETE FROM study")
+            insert_study(con, records or {})
             insert_progress(con, events, known)
 
     def find(self, time: int, unit: int, step: int):
