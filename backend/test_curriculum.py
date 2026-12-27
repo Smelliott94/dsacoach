@@ -4,13 +4,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import app
+from backend.history import HistoryStore
+from backend.learning import records, routes
 from curriculum.__main__ import compile_units, export_units
 from curriculum.store import load_course, save_course
 
 
 def test_export_import(tmp_path):
     path = tmp_path / "course.sqlite"
-    original = [{**app.by_id[0], "prerequisite": None}]
+    original = [{**records.by_id[0], "prerequisite": None}]
     source = json.dumps(list(export_units(original)))
     save_course(compile_units(source), path)
     assert load_course(path) == original
@@ -18,7 +20,7 @@ def test_export_import(tmp_path):
 
 def test_import_rollback_and_reorder(tmp_path):
     path = tmp_path / "course.sqlite"
-    first = {**app.by_id[0], "prerequisite": None, "position": 10}
+    first = {**records.by_id[0], "prerequisite": None, "position": 10}
     second = {**first, "id": 901, "title": "New", "position": 5}
     save_course([first], path)
     with pytest.raises(ValueError, match="Duplicate"):
@@ -41,8 +43,8 @@ def test_import_rollback_and_reorder(tmp_path):
 
 
 def test_sparse_history_ids(tmp_path, monkeypatch):
-    monkeypatch.setattr(app, "store", app.HistoryStore(tmp_path / "history.sqlite"))
-    monkeypatch.setattr(app, "by_id", {901: {**app.by_id[0], "id": 901}})
+    monkeypatch.setattr(routes, "store", HistoryStore(tmp_path / "history.sqlite"))
+    monkeypatch.setattr(records, "by_id", {901: {**records.by_id[0], "id": 901}})
     client = TestClient(app.app)
     event = {"unit": 901, "step": 1, "time": 5, "result": "pass", "answer": "7"}
     backup = {"version": 1, "events": [event], "known": [901]}

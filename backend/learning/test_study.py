@@ -3,8 +3,10 @@ import sqlite3
 
 from fastapi.testclient import TestClient
 
-from backend import app, assessment, study
+from backend import app
+from backend.ai import client as ai
 from backend.history import HistoryStore
+from backend.learning import assessment, routes, study
 
 
 def test_upgrade_preview_idempotency_and_restore(tmp_path, monkeypatch):
@@ -22,16 +24,16 @@ def test_upgrade_preview_idempotency_and_restore(tmp_path, monkeypatch):
         con.execute("INSERT INTO history VALUES (?)", (json.dumps(old),))
         con.execute("CREATE TABLE known (unit INTEGER PRIMARY KEY)")
         con.execute("INSERT INTO known VALUES (3)")
-    monkeypatch.setattr(app, "store", HistoryStore(db))
+    monkeypatch.setattr(routes, "store", HistoryStore(db))
     client = TestClient(app.app)
     before = client.get("/api/history").json()
     assert before == {"version": 1, "events": [old], "known": [3]}
 
-    def grade(model, rubric, prompt):
+    def grade(model, rubric, instructions, data):
         assert rubric == assessment.TraceGrade
         return model, rubric(score=10, weakness="none", walkthrough="Correct.")
 
-    monkeypatch.setattr(assessment, "structured", grade)
+    monkeypatch.setattr(ai, "complete", grade)
     data = {"unit": 0, "step": 1, "answer": "7", "traceIndex": 0, "time": 10}
     preview = client.post("/api/assessment/preview", json=data)
     assert preview.json()["score"] == 10
@@ -62,10 +64,10 @@ def test_upgrade_preview_idempotency_and_restore(tmp_path, monkeypatch):
 
 
 def test_generated_problem_and_independent_grading(tmp_path, monkeypatch):
-    monkeypatch.setattr(app, "store", HistoryStore(tmp_path / "db"))
+    monkeypatch.setattr(routes, "store", HistoryStore(tmp_path / "db"))
     client = TestClient(app.app)
 
-    def generate(model, rubric, prompt):
+    def generate(model, rubric, instructions, data):
         if rubric == study.Puzzle:
             return model, rubric(
                 prompt="Return the number of entries in the list.",
@@ -77,7 +79,8 @@ def test_generated_problem_and_independent_grading(tmp_path, monkeypatch):
                     for n in range(6)
                 ],
             )
-        assert "Return the number" in prompt and "empty lists" in prompt
+        assert "Return the number" in data["problem"]["prompt"]
+        assert "empty lists" in data["submission"]["explanation"]
         return model, rubric(
             efficiency=True,
             reasoning=False,
@@ -86,7 +89,7 @@ def test_generated_problem_and_independent_grading(tmp_path, monkeypatch):
             feedback="Explain why this works.",
         )
 
-    monkeypatch.setattr(assessment, "structured", generate)
+    monkeypatch.setattr(ai, "complete", generate)
     i = client.post("/api/interview", json={"unit": 0}).json()
     assert i["attempts"] == []
     i["attempts"].append(

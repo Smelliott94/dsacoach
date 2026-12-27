@@ -1,11 +1,13 @@
 from fastapi.testclient import TestClient
 
 from backend import app
+from backend.history import HistoryStore
+from backend.learning import records, routes
 
 
 def test_backup(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        app, "store", app.HistoryStore(tmp_path / "nested" / "history.db")
+        routes, "store", HistoryStore(tmp_path / "nested" / "history.db")
     )
     client = TestClient(app.app)
     url = "/api/history"
@@ -28,9 +30,9 @@ def test_backup(tmp_path, monkeypatch):
 
 
 def test_course():
-    assert len({u["phase"] for u in app.course}) >= 15
-    assert len(app.course) * 5 >= 200
-    for unit in app.course:
+    assert len({u["phase"] for u in records.course}) >= 15
+    assert len(records.course) * 5 >= 200
+    for unit in records.course:
         for key in ["base", "variant"]:
             p = unit[key]
             assert len(p["tests"]) >= 3 and p["frames"]
@@ -47,7 +49,7 @@ def test_offline_assets():
     runtime = TestClient(runner)
     site = TestClient(app.app)
     assert site.get("/").status_code == 200
-    assert site.get("/api/course").json() == app.course
+    assert site.get("/api/course").json() == records.course
     assert site.get("/runtime/runner.js").status_code == 404
     assert runtime.get("/api/history").status_code == 404
     for name in (
@@ -77,7 +79,7 @@ def test_ruff_format():
         "code": "def solve(x):\n    return x + 1\n"
     }
     assert client.post("/api/format", json={"code": "if"}).json() == {"code": None}
-    for unit in app.course:
+    for unit in records.course:
         for key in ("base", "variant"):
             problem = unit[key]
             assert format_python(problem["code"]) == problem["code"]
@@ -88,7 +90,7 @@ def test_ruff_format():
 
 
 def test_known_concepts(tmp_path, monkeypatch):
-    monkeypatch.setattr(app, "store", app.HistoryStore(tmp_path / "history.db"))
+    monkeypatch.setattr(routes, "store", HistoryStore(tmp_path / "history.db"))
     client = TestClient(app.app)
     old = client.get("/api/history").json()
     for known in (True, True, False):
@@ -107,7 +109,7 @@ def test_known_concepts(tmp_path, monkeypatch):
 
 
 def test_worked_examples():
-    for unit in app.course:
+    for unit in records.course:
         for kind in ("base", "variant"):
             task = unit[kind]
             notes = task["exampleNotes"]
@@ -119,13 +121,13 @@ def test_worked_examples():
 
 
 def test_compaction_examples_show_the_edit():
-    unit = next(u for u in app.course if u["title"] == "In-place compaction")
+    unit = next(u for u in records.course if u["title"] == "In-place compaction")
     assert unit["base"]["tests"][0] == [[0, 3, 0, 2], [3, 2, 0, 0]]
     assert unit["variant"]["tests"][0] == [[1, 1, 2, 2, 1], [1, 2, 1]]
 
 
 def test_storage_status(tmp_path, monkeypatch):
-    monkeypatch.setattr(app, "store", app.HistoryStore(tmp_path / "progress.sqlite"))
+    monkeypatch.setattr(routes, "store", HistoryStore(tmp_path / "progress.sqlite"))
     client = TestClient(app.app)
     response = client.post("/api/storage/status", json={})
     assert response.status_code == 200

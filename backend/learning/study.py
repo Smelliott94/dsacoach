@@ -4,15 +4,13 @@ import json
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
-from backend import assessment
+from backend.ai import client
+from backend.ai.models import AUTO_MODEL
+from backend.learning.schemas import Strict
 
 Rating = Literal["Again", "Hard", "Good", "Easy"]
-
-
-class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
 
 
 class Example(Strict):
@@ -30,12 +28,13 @@ class Puzzle(Strict):
 
     @model_validator(mode="after")
     def validate_examples(self):
+        def canonical(value):
+            return json.dumps(json.loads(value), allow_nan=False, sort_keys=True)
+
         seen = set()
         for case in self.tests:
-            for value in (case.argument, case.expected):
-                parsed = json.loads(value)
-                json.dumps(parsed, allow_nan=False, sort_keys=True)
-            seen.add(json.dumps(json.loads(case.argument), sort_keys=True))
+            seen.add(canonical(case.argument))
+            canonical(case.expected)
         if len(seen) != len(self.tests):
             raise ValueError("Duplicate test inputs")
         return self
@@ -87,10 +86,11 @@ simple is a brute force oracle. No I/O, external packages or side effects.
 Give 7-12 distinct small tests including boundaries and ordinary cases, first two
 public examples. Both argument and expected must be JSON encoded strings.
 Avoid prior prompts and focus on the indicated weakness.\n"""
-    _, puzzle = assessment.structured(
-        assessment.DEFAULT_MODEL,
+    _, puzzle = client.complete(
+        AUTO_MODEL,
         Puzzle,
-        prompt + json.dumps({"topic": topic, "avoid": item.avoid, "focus": item.focus}),
+        prompt,
+        {"topic": topic, "avoid": item.avoid, "focus": item.focus},
     )
     return Interview(id=str(uuid4()), unit=item.unit, puzzle=puzzle, attempts=[])
 
@@ -103,15 +103,13 @@ justifies correctness, time AND auxiliary space analysis are accurate, and the
 learner identifies meaningful edge cases. Do not infer missing reasoning from code.
 Explain each shortcoming and suggest a concrete improvement. Accept valid alternative
 approaches. Local tests determine correctness.\n"""
-    _, evaluation = assessment.structured(
-        assessment.DEFAULT_MODEL,
+    _, evaluation = client.complete(
+        AUTO_MODEL,
         Evaluation,
-        prompt
-        + json.dumps(
-            {
-                "problem": interview.puzzle.model_dump(exclude={"simple", "tests"}),
-                "submission": attempt.model_dump(exclude={"grade"}),
-            }
-        ),
+        prompt,
+        {
+            "problem": interview.puzzle.model_dump(exclude={"simple", "tests"}),
+            "submission": attempt.model_dump(exclude={"grade"}),
+        },
     )
     return evaluation

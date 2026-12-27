@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend import app
 from backend.history import HistoryStore
+from backend.learning import routes
 
 URL = "turso://practice-example.turso.io"
 
@@ -94,7 +95,7 @@ def test_upload_refuses_known_only_and_rolls_back(remote):
 
 
 def test_cloud_api(remote, monkeypatch):
-    monkeypatch.setattr(app, "store", remote)
+    monkeypatch.setattr(routes, "store", remote)
     client = TestClient(app.app)
     backup = {"version": 1, "events": [], "known": [1]}
     assert client.put("/api/history", json=backup).is_success
@@ -110,7 +111,7 @@ def test_network_failure_never_falls_back(tmp_path, monkeypatch):
 
     monkeypatch.setattr("urllib.request.urlopen", offline)
     remote = HistoryStore(tmp_path / "missing.sqlite", url=URL, token="private")
-    monkeypatch.setattr(app, "store", remote)
+    monkeypatch.setattr(routes, "store", remote)
     response = TestClient(app.app).get("/api/history")
     assert response.status_code == 503 and "private" not in response.text
     assert not remote.path.exists()

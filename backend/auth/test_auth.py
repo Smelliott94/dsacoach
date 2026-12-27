@@ -7,17 +7,21 @@ import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
 
-from backend import app, chatgpt
+from backend import app
+from backend.ai import transport
+from backend.auth import accounts, routes
+from backend.auth import oauth as protocol
 
 DISCOVERY = {
-    "issuer": chatgpt.ISSUER,
-    "authorization_endpoint": f"{chatgpt.ISSUER}/api/accounts/authorize",
-    "token_endpoint": f"{chatgpt.ISSUER}/api/accounts/oauth/token",
-    "jwks_uri": f"{chatgpt.ISSUER}/.well-known/jwks.json",
-    "revocation_endpoint": f"{chatgpt.ISSUER}/api/accounts/oauth/revoke",
+    "issuer": protocol.ISSUER,
+    "authorization_endpoint": f"{protocol.ISSUER}/api/accounts/authorize",
+    "token_endpoint": f"{protocol.ISSUER}/api/accounts/oauth/token",
+    "jwks_uri": f"{protocol.ISSUER}/.well-known/jwks.json",
+    "revocation_endpoint": f"{protocol.ISSUER}/api/accounts/oauth/revoke",
 }
 
 
@@ -27,15 +31,15 @@ def oauth(monkeypatch, tmp_path):
     jwk = json.loads(RSAAlgorithm.to_jwk(private_key.public_key()))
     jwk.update(kid="test-key", use="sig", alg="RS256")
 
-    monkeypatch.setattr(chatgpt, "FILE", tmp_path / "chatgpt.json")
-    monkeypatch.setattr(chatgpt, "_discovery_cache", None)
-    monkeypatch.setattr(chatgpt, "_jwks_cache", None)
-    chatgpt._pending.clear()
+    monkeypatch.setattr(accounts, "FILE", tmp_path / "chatgpt.json")
+    monkeypatch.setattr(protocol, "_discovery_cache", None)
+    monkeypatch.setattr(protocol, "_jwks_cache", None)
+    routes._pending.clear()
 
     state = {
         "sub": "user-123",
         "email": "learner@example.com",
-        "scope": chatgpt.SCOPES,
+        "scope": protocol.SCOPES,
         "client_id": "oaiapp_test123",
         "access": "access-1",
         "refresh": "refresh-1",
@@ -48,7 +52,7 @@ def oauth(monkeypatch, tmp_path):
     def sign_id_token(client_id, nonce, sub=None, email=None):
         now = int(time.time())
         claims = {
-            "iss": chatgpt.ISSUER,
+            "iss": protocol.ISSUER,
             "aud": client_id,
             "sub": sub or state["sub"],
             "email": email or state["email"],
@@ -62,7 +66,7 @@ def oauth(monkeypatch, tmp_path):
 
     def fake(request):
         state["calls"].append(request)
-        if str(request.url) == chatgpt.DISCOVERY_URL:
+        if str(request.url) == protocol.DISCOVERY_URL:
             return httpx.Response(200, json=DISCOVERY)
         if str(request.url) == DISCOVERY["jwks_uri"]:
             return httpx.Response(200, json={"keys": [jwk]})
@@ -123,7 +127,7 @@ def oauth(monkeypatch, tmp_path):
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     monkeypatch.setattr(
-        chatgpt, "http", httpx.Client(transport=httpx.MockTransport(fake))
+        transport, "http", httpx.Client(transport=httpx.MockTransport(fake))
     )
     return TestClient(app.app), state
 
@@ -152,10 +156,10 @@ def _complete_login(client, state, account=None, prompt_consent=False):
 def test_dynamic_registration_callback_and_signout(oauth):
     client, state = oauth
     query, callback = _complete_login(client, state)
-    assert query["client_id"] == [chatgpt.DYNAMIC_CLIENT_ID]
-    assert query["agent_name_hint"] == [chatgpt.AGENT_NAME]
+    assert query["client_id"] == [protocol.DYNAMIC_CLIENT_ID]
+    assert query["agent_name_hint"] == [protocol.AGENT_NAME]
     assert query["code_challenge_method"] == ["S256"]
-    assert query["resource"] == [chatgpt.API_BASE]
+    assert query["resource"] == [transport.API_BASE]
     assert query["ext_agent_host_id"][0].startswith("urn:uuid:")
     assert callback.status_code == 200
     assert callback.headers["cache-control"] == "no-store"
@@ -163,7 +167,7 @@ def test_dynamic_registration_callback_and_signout(oauth):
     assert "learner@example.com" in callback.text
 
     if os.name != "nt":
-        assert (chatgpt.FILE.stat().st_mode & 0o777) == 0o600
+        assert (accounts.FILE.stat().st_mode & 0o777) == 0o600
 
     status = client.get("/api/assessment/status")
     assert status.status_code == 200
@@ -259,16 +263,16 @@ def test_account_switching_and_refresh(oauth):
     assert switched["active"] == first_id
 
     # Expired token triggers refresh automatically.
-    with chatgpt.profiles() as data:
+    with accounts.profiles() as data:
         data["accounts"][first_id]["tokens"]["expires"] = 1
-        chatgpt.save(data)
-    token, _ = chatgpt.get_access_token()
+        accounts.save(data)
+    token, _ = accounts.get_access_token()
     assert token == "access-refreshed"
 
     # Rejected refresh clears tokens and returns 401.
     state["refresh_status"] = 400
-    with pytest.raises(chatgpt.HTTPException) as exc:
-        chatgpt.get_access_token(force_refresh=True)
+    with pytest.raises(HTTPException) as exc:
+        accounts.get_access_token(force_refresh=True)
     assert exc.value.status_code == 401
     assert client.get("/api/assessment/status").json()["active"] is None
 
@@ -296,7 +300,7 @@ def test_same_sub_new_client_id_deduplicates_and_merges_legacy(oauth):
     client, state = oauth
     # Seed a legacy disconnected entry with matching sub and a second entry
     # with the same email but missing sub.
-    with chatgpt.profiles() as data:
+    with accounts.profiles() as data:
         data["accounts"]["oaiapp_legacy"] = {
             "label": "learner@example.com · 1",
             "email": None,
@@ -307,10 +311,10 @@ def test_same_sub_new_client_id_deduplicates_and_merges_legacy(oauth):
             "label": "learner@example.com",
             "email": "learner@example.com",
             "clientId": "oaiapp_old",
-            "tokens": {"access": "old-access", "scope": chatgpt.SCOPES},
+            "tokens": {"access": "old-access", "scope": protocol.SCOPES},
         }
         data["active"] = "acct_no_sub"
-        chatgpt.save(data)
+        accounts.save(data)
 
     initial_rev = client.get("/api/assessment/status").json()["revision"]
     state["client_id"] = "oaiapp_new999"
@@ -345,3 +349,24 @@ def test_same_sub_without_target_account_reuses_single_entry(oauth):
     assert len(second["accounts"]) == 1
     assert second["active"] == first["active"]
     assert second["revision"] == first["revision"] + 1
+
+
+def test_cancelled_callback_escapes_provider_message(oauth):
+    client, _ = oauth
+    response = client.get(
+        "/auth/callback",
+        params={"error": "cancelled", "error_description": "<b>cancelled</b>"},
+    )
+    assert response.status_code == 400
+    assert "&lt;b&gt;cancelled&lt;/b&gt;" in response.text
+    assert "<b>cancelled</b>" not in response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["referrer-policy"] == "no-referrer"
+
+
+def test_sign_out_without_active_account_is_idempotent(oauth):
+    client, _ = oauth
+    response = client.post("/api/auth/signout", json={})
+    assert response.is_success
+    assert response.json()["active"] is None
+    assert response.json()["revoked"] is False
