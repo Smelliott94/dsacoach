@@ -43,7 +43,7 @@ it("identifies shared storage and warns before replacing shared progress", async
   expect(confirm).toHaveBeenCalledWith(
     expect.stringMatching(/shared history in Turso/),
   );
-  expect(requests).toHaveBeenCalledTimes(2);
+  expect(requests).toHaveBeenCalledTimes(3);
 });
 
 it("opens a lesson, records recall, then masks the challenge topic", async () => {
@@ -60,13 +60,13 @@ it("opens a lesson, records recall, then masks the challenge topic", async () =>
   await click(/Check myself/);
   await click(/Yes, all three/);
   await screen.findByText("Passed independently");
-  await click(/Continue/);
+  await click(/^Continue →$/);
   await fireEvent.input(screen.getByRole("textbox"), {
     target: { value: "7" },
   });
   await click(/Check answer/);
   await screen.findByText("Passed independently");
-  await click(/Continue/);
+  await click(/^Continue →$/);
   expect(document.querySelector(".cm-content")).toBeTruthy();
   await click(/Challenge/);
   expect(document.querySelector("small")?.textContent).toMatch(

@@ -28,26 +28,11 @@
   } = $props();
   let coding = $derived(step === 2 || step === 4);
   let preview = $derived(coding && !previous);
-  let model = $state("gpt-6-luna"),
-    message = $state(""),
+  const model = "auto";
+  let message = $state(""),
     waiting = $state(false);
   let requestTime = 0,
     prior = "";
-  async function status() {
-    try {
-      const response = await fetch("/api/assessment/status");
-      if (!response.ok) throw Error();
-      const info = await response.json();
-      message =
-        info.authentication === "chatgpt"
-          ? "Signed in with ChatGPT. Model availability is checked on submission."
-          : !info.installed
-            ? "Install Codex CLI or the ChatGPT app."
-            : "ChatGPT sign-in required. Use codex login in your terminal.";
-    } catch {
-      message = "Could not check the local Codex installation.";
-    }
-  }
   async function assess() {
     if (busy) return;
     const key = JSON.stringify([answer, choice, model, traceIndex]);
@@ -113,15 +98,11 @@
       data-key="assess"
       onclick={assess}
     >
-      {waiting ? "Assessing…" : "Grade with GPT"}
+      {#if waiting}<span class="spinner" aria-hidden="true"></span>{/if}{waiting
+        ? "Assessing…"
+        : "Grade with GPT"}
       <kbd aria-hidden="true">{commands.assess}</kbd>
     </button>
-    <select aria-label="Assessment model" bind:value={model} disabled={busy}>
-      <option value="gpt-6-luna">GPT-6 Luna</option>
-      <option value="gpt-5.6-luna">GPT-5.6 Luna</option>
-      <option value="gpt-6-sol">GPT-6 Sol</option>
-    </select>
-    <button class="link" disabled={busy} onclick={status}>Check sign-in</button>
   </div>
   <p>
     Optional · Sends this question, {coding
@@ -130,19 +111,15 @@
         : "your code and local test result"
       : step === 1
         ? "trace input, expected value and your answer"
-        : "lesson context and your answer"} to OpenAI using your ChatGPT Codex allowance.
+        : "lesson context and your answer"} to OpenAI using your ChatGPT plan.
     {preview
       ? "Grades the code alone. You can still edit and run tests before submitting."
       : previous
         ? "Your result and review date stay unchanged."
         : "This grades your attempt."}
   </p>
-  {#if model !== "gpt-6-luna"}<p>
-      Alternative models may use more of your allowance. Availability depends on
-      your plan.
-    </p>{/if}
   {#if answer.length > 20000}<p>
-      GPT reviews accept up to 20,000 characters.
+      AI reviews accept up to 20,000 characters.
     </p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
 </div>
@@ -159,13 +136,5 @@
   [role="status"] {
     font-weight: 600;
     color: #78490c;
-  }
-  select {
-    font: inherit;
-    color: inherit;
-    background: white;
-    border: 1px solid var(--edge);
-    border-radius: 10px;
-    padding: 9px;
   }
 </style>

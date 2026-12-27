@@ -1,21 +1,15 @@
-"""Explicit, subscription-only reviews through a local Codex installation."""
+"""Optional AI reviews for written, trace and coding exercises."""
 
 import ast
 import json
-import os
-import shutil
-import subprocess
-import sys
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-Model = Literal["gpt-6-luna", "gpt-5.6-luna", "gpt-6-sol"]
-DEFAULT_MODEL = "gpt-6-luna"
-BUNDLED = Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex")
+from backend.responses import complete as structured
+
+Model = Annotated[str, Field(min_length=1, max_length=128)]
+DEFAULT_MODEL = "auto"
 
 
 class Submission(BaseModel):
@@ -63,7 +57,7 @@ class Rubric(BaseModel):
 
 
 class WrittenReview(Rubric):
-    # Keep the old field name in history, but never ask GPT to grade limitations.
+    # Keep the old field name in history, but never ask the model to grade limitations.
     limitations: int = Field(alias="context", ge=0, le=1)
 
 
@@ -132,77 +126,6 @@ class GradedCode(CodeGrade):
 class Assessment(Rubric):
     model: Model
     score: int = Field(ge=0, le=10)
-
-
-def environment():
-    # Never inherit API credentials, provider overrides or unrelated app secrets.
-    return {
-        key: os.environ[key]
-        for key in (
-            "HOME",
-            "PATH",
-            "USER",
-            "LOGNAME",
-            "TMPDIR",
-            "LANG",
-            "CODEX_HOME",
-            "SYSTEMROOT",
-            "WINDIR",
-            "COMSPEC",
-            "PATHEXT",
-            "USERPROFILE",
-            "APPDATA",
-            "LOCALAPPDATA",
-            "TEMP",
-            "TMP",
-            "USERNAME",
-            "XDG_CONFIG_HOME",
-            "XDG_DATA_HOME",
-            "XDG_CACHE_HOME",
-        )
-        if key in os.environ
-    }
-
-
-def cli():
-    return shutil.which("codex") or (
-        str(BUNDLED)
-        if sys.platform == "darwin" and os.access(BUNDLED, os.X_OK)
-        else None
-    )
-
-
-def authentication(binary):
-    if not binary:
-        return "missing"
-    try:
-        check = subprocess.run(
-            [binary, "login", "status"],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=5,
-            env=environment(),
-            stdin=subprocess.DEVNULL,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return "unavailable"
-    message = (check.stdout + "\n" + check.stderr).lower()
-    if "api key" in message or "api_key" in message:
-        return "api"
-    if check.returncode == 0 and "logged in using chatgpt" in message:
-        return "chatgpt"
-    return "unavailable"
-
-
-def status():
-    binary = cli()
-    return {
-        "installed": bool(binary),
-        "authentication": authentication(binary),
-        "model": DEFAULT_MODEL,
-    }
 
 
 INSTRUCTIONS = """Review one Python DSA exercise as a precise, encouraging tutor.
@@ -339,18 +262,18 @@ Exercise data follows as JSON.
 
 def evaluate(item, unit, local_result=None, trace_index=None):
     rubric = {1: TraceGrade, 2: CodeGrade, 4: CodeGrade}.get(item.step, WrittenReview)
-    marks = structured(
+    model, marks = structured(
         item.model, rubric, prompt(item, unit, local_result, trace_index)
     )
     if isinstance(marks, TraceGrade):
-        return GradedTrace(**marks.model_dump(), model=item.model)
+        return GradedTrace(**marks.model_dump(), model=model)
     if isinstance(marks, CodeGrade):
         if local_result == "failed":
             marks.correctness = min(marks.correctness, 5)
         score = marks.correctness + marks.requirements + marks.efficiency_points
-        return GradedCode(**marks.model_dump(), model=item.model, score=score)
+        return GradedCode(**marks.model_dump(), model=model, score=score)
     score = marks.correctness + marks.reasoning + marks.complexity + marks.limitations
-    return Assessment(**marks.model_dump(), model=item.model, score=score)
+    return Assessment(**marks.model_dump(), model=model, score=score)
 
 
 def outcome(review, assisted):
@@ -359,105 +282,3 @@ def outcome(review, assisted):
     if assisted or review.score < 8:
         return "help"
     return "pass"
-
-
-def structured(model, rubric, instructions):
-    binary = cli()
-    auth = authentication(binary)
-    if auth != "chatgpt":
-        raise HTTPException(
-            503,
-            {
-                "missing": "Install Codex CLI or the ChatGPT desktop app to assess answers.",
-                "api": "API key sign-in is disabled. Sign in to Codex with ChatGPT.",
-                "unavailable": "Check your Codex sign-in with codex login status. ChatGPT sign-in is required.",
-            }[auth],
-        )
-    with TemporaryDirectory() as directory:
-        schema = Path(directory) / "rubric.json"
-        schema.write_text(json.dumps(rubric.model_json_schema()), encoding="utf-8")
-        args = [
-            binary,
-            "--ask-for-approval",
-            "never",
-            "exec",
-            "--ignore-user-config",
-            "-c",
-            'forced_login_method="chatgpt"',
-            "--model",
-            model,
-            "--sandbox",
-            "read-only",
-            "--ephemeral",
-            "--skip-git-repo-check",
-            "--no-subagents",
-            "--no-read-memories",
-            "--web-search",
-            "disabled",
-            "--output-schema",
-            str(schema),
-            "--color",
-            "never",
-        ]
-        for feature in (
-            "shell_tool",
-            "apps",
-            "plugins",
-            "hooks",
-            "multi_agent_v2",
-            "code_mode",
-        ):
-            args.extend(["--disable", feature])
-        try:
-            result = subprocess.run(
-                [*args, "-"],
-                input=instructions,
-                env=environment(),
-                cwd=directory,
-                encoding="utf-8",
-                errors="replace",
-                capture_output=True,
-                timeout=60,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise HTTPException(
-                504, "Assessment timed out. Your local answer is still available."
-            ) from exc
-        except OSError as exc:
-            raise HTTPException(
-                503, "Could not start Codex. Check your installation."
-            ) from exc
-    if result.returncode:
-        error = result.stderr.lower()
-        if any(
-            word in error
-            for word in ("usage limit", "rate limit", "quota", "429", "credits")
-        ):
-            raise HTTPException(
-                429, "Codex usage limit reached. Continue locally or try later."
-            )
-        if "model" in error and any(
-            word in error
-            for word in (
-                "unsupported",
-                "not supported",
-                "not available",
-                "does not exist",
-                "model_not_found",
-            )
-        ):
-            raise HTTPException(
-                409,
-                "This model is unavailable. Choose another model or continue locally.",
-            )
-        raise HTTPException(
-            503,
-            "Codex could not assess this answer. Check connectivity and ChatGPT sign-in or continue locally.",
-        )
-    try:
-        return rubric.model_validate_json(result.stdout)
-    except ValidationError as exc:
-        raise HTTPException(
-            502, "Incomplete assessment. Please retry or use the local check."
-        ) from exc

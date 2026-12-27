@@ -16,7 +16,7 @@ class Strict(BaseModel):
 
 
 class Example(Strict):
-    # Encode arbitrary JSON values as strings for the CLI's closed JSON schema.
+    # Encode arbitrary JSON values as strings for the closed JSON schema.
     argument: str = Field(max_length=4000)
     expected: str = Field(max_length=4000)
 
@@ -87,7 +87,7 @@ simple is a brute force oracle. No I/O, external packages or side effects.
 Give 7-12 distinct small tests including boundaries and ordinary cases, first two
 public examples. Both argument and expected must be JSON encoded strings.
 Avoid prior prompts and focus on the indicated weakness.\n"""
-    puzzle = assessment.structured(
+    _, puzzle = assessment.structured(
         assessment.DEFAULT_MODEL,
         Puzzle,
         prompt + json.dumps({"topic": topic, "avoid": item.avoid, "focus": item.focus}),
@@ -103,7 +103,7 @@ justifies correctness, time AND auxiliary space analysis are accurate, and the
 learner identifies meaningful edge cases. Do not infer missing reasoning from code.
 Explain each shortcoming and suggest a concrete improvement. Accept valid alternative
 approaches. Local tests determine correctness.\n"""
-    return assessment.structured(
+    _, evaluation = assessment.structured(
         assessment.DEFAULT_MODEL,
         Evaluation,
         prompt
@@ -114,3 +114,4 @@ approaches. Local tests determine correctness.\n"""
             }
         ),
     )
+    return evaluation

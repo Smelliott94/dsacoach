@@ -42,7 +42,9 @@ async def main():
         # Reserve both ports before serving either origin.
         site = bind(stack, APP_PORT)
         sandbox = bind(stack, RUNNER_PORT)
-        primary = uvicorn.Server(uvicorn.Config(app, host=HOST, port=APP_PORT))
+        primary = uvicorn.Server(
+            uvicorn.Config(app, host=HOST, port=APP_PORT, access_log=False)
+        )
         secondary = RunnerServer(uvicorn.Config(runner, host=HOST, port=RUNNER_PORT))
         print(
             f"DSA Coach - open {APP_ORIGIN}/ in your browser. Press Ctrl+C to stop.",

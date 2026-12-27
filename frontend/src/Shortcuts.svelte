@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Keyboard } from "@lucide/svelte";
   import { onMount } from "svelte";
   import { mod, commands, destinations, keyboard } from "./shortcuts";
   let { nav }: { nav: string[] } = $props();
@@ -8,7 +9,7 @@
   const entries = $derived([
     [commands.submit, "Submit locally, run tests or continue after grading"],
     [commands.submit, "Save note in the journal"],
-    [commands.assess, "Grade with GPT when available"],
+    [commands.assess, "Grade with AI when available"],
     [
       mod === "⌘" ? "⌘ Space / Ctrl Space" : "Ctrl Space",
       "Show Python suggestions",
@@ -40,8 +41,13 @@
   onMount(() => keyboard(open));
 </script>
 
-<button class="help" onclick={open}>
-  Shortcuts <kbd aria-hidden="true">?</kbd>
+<button
+  class="help"
+  onclick={open}
+  aria-label="Shortcuts"
+  title="Keyboard shortcuts (?)"
+>
+  <Keyboard size={20} aria-hidden="true" /> <span>Shortcuts</span>
 </button>
 <dialog bind:this={dialog} aria-labelledby="shortcut-title">
   <header>
@@ -69,10 +75,13 @@
 
 <style>
   .help {
-    width: 100%;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
+    gap: 8px;
+    border: 0;
+    padding: 0 10px;
+    height: 40px;
     color: var(--sub);
   }
   dialog {
@@ -104,13 +113,9 @@
     border-top: 1px solid var(--edge);
     font-size: 15px;
   }
-  @media (max-width: 950px) {
-    .help {
-      width: auto;
-      position: absolute;
-      top: 16px;
-      right: 16px;
-      padding: 5px 9px;
+  @media (max-width: 660px) {
+    .help span {
+      display: none;
     }
   }
 </style>

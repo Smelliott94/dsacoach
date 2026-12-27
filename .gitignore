@@ -8,6 +8,7 @@ dist/
 /personal_progress.sqlite-*
 .ruff_cache/
 
+.codex/
 .DS_Store
 Thumbs.db
 *.log

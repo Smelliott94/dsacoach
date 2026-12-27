@@ -1,11 +1,10 @@
 import json
-import subprocess
-from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import app, assessment
+from backend import app, chatgpt
 
 URL = "/api/assessment"
 ITEM = {
@@ -40,40 +39,81 @@ CODE_POINTS = {
 @pytest.fixture
 def session(monkeypatch, tmp_path):
     monkeypatch.setattr(app, "store", app.HistoryStore(tmp_path / "history.db"))
-    monkeypatch.setattr(assessment, "cli", lambda: "codex")
-    monkeypatch.setenv("OPENAI_API_KEY", "fake")
-    monkeypatch.setenv("CODEX_API_KEY", "fake")
-    replies = {"login": "Logged in using ChatGPT", "review": MARKS}
+    monkeypatch.setattr(chatgpt, "FILE", tmp_path / "chatgpt.json")
+    monkeypatch.setenv("OPENAI_API_KEY", "ignored")
+    replies = {"review": MARKS}
     calls = []
 
-    def fake(args, **kw):
-        assert "OPENAI_API_KEY" not in kw["env"] and "CODEX_API_KEY" not in kw["env"]
-        if "login" in args:
-            return subprocess.CompletedProcess(args, 0, "", replies["login"])
-        calls.append(kw["input"])
-        assert "read-only" in args and "--ephemeral" in args and args[-1] == "-"
-        assert 'forced_login_method="chatgpt"' in args
-        assert kw["timeout"] == 60 and "gpt-6-luna" in args
-        schema = json.loads(
-            Path(args[args.index("--output-schema") + 1]).read_text(encoding="utf-8")
-        )
-        assert schema["additionalProperties"] is False
+    def fake(request):
+        assert request.headers["authorization"] == "Bearer session-token"
+        if request.url.path == "/v1/models":
+            return httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {
+                            "visibility": "list",
+                            "slug": "available",
+                            "display_name": "Available",
+                        }
+                    ]
+                },
+            )
+        assert request.url.path == "/v1/responses"
+        body = json.loads(request.content)
+        assert body["model"] == "available" and body["stream"] and not body["store"]
+        if "text" in body:
+            assert body["text"]["format"]["schema"]["additionalProperties"] is False
+            if replies.get("unsupported"):
+                return httpx.Response(
+                    400,
+                    json={
+                        "error": {
+                            "code": "subscription_sharing_unsupported_capability",
+                            "param": "text.format",
+                        }
+                    },
+                )
+        else:
+            assert (
+                replies["unsupported"]
+                and "JSON object matching this schema" in body["instructions"]
+            )
+        if "stream" in replies:
+            return httpx.Response(
+                200, text="data: " + json.dumps(replies["stream"]) + "\n\n"
+            )
+        calls.append(body["instructions"] + "\n" + body["input"][0]["content"])
         if replies.get("timeout"):
-            raise subprocess.TimeoutExpired(args, 60)
-        return subprocess.CompletedProcess(
-            args,
-            int("error" in replies),
-            json.dumps(replies["review"]),
-            replies.get("error", ""),
-        )
+            raise httpx.ReadTimeout("timeout")
+        if "error" in replies:
+            return httpx.Response(replies["error"], json={"error": {"param": "model"}})
+        part = {"type": "output_text", "text": json.dumps(replies["review"])}
+        event = {
+            "type": "response.completed",
+            "response": {
+                "status": "completed",
+                "output": [{"type": "message", "content": [part]}],
+            },
+        }
+        return httpx.Response(200, text="data: " + json.dumps(event) + "\n\n")
 
-    monkeypatch.setattr(assessment.subprocess, "run", fake)
+    with chatgpt.profiles() as data:
+        data["accounts"]["test"] = {
+            "label": "Test",
+            "tokens": {"access": "session-token", "expires": 4102444800},
+        }
+        data["active"] = "test"
+        chatgpt.save(data)
+    monkeypatch.setattr(
+        chatgpt, "http", httpx.Client(transport=httpx.MockTransport(fake))
+    )
     return TestClient(app.app), replies, calls
 
 
 def test_opt_in_and_restore(session):
     client, _, calls = session
-    assert client.get(URL + "/status").json()["authentication"] == "chatgpt"
+    assert client.get(URL + "/status").json()["active"] == "test"
     assert not calls
     response = client.post(URL, json=ITEM)
     assert response.json()["result"] == "pass"
@@ -130,18 +170,53 @@ def test_code_has_one_local_grade(session):
 @pytest.mark.parametrize(
     ("update", "status"),
     [
-        ({"login": "Logged in using an API key"}, 503),
-        ({"login": "Not logged in"}, 503),
+        ({"login": False}, 401),
         ({"review": {}}, 502),
+        (
+            {
+                "stream": {
+                    "type": "response.output_text.delta",
+                    "delta": json.dumps(MARKS),
+                }
+            },
+            502,
+        ),
+        ({"stream": {"type": "response.incomplete"}}, 502),
+        (
+            {
+                "stream": {
+                    "type": "response.failed",
+                    "response": {"error": {"code": "rate_limit_exceeded"}},
+                }
+            },
+            429,
+        ),
+        (
+            {
+                "stream": {
+                    "type": "response.completed",
+                    "response": {
+                        "status": "completed",
+                        "output": [
+                            {"type": "message", "content": [{"type": "refusal"}]}
+                        ],
+                    },
+                }
+            },
+            502,
+        ),
+        ({"unsupported": True, "review": {}}, 502),
         ({"timeout": True}, 504),
-        ({"error": "usage limit reached"}, 429),
-        ({"error": "model not supported"}, 409),
-        ({"error": "network error"}, 503),
+        ({"error": 429}, 429),
+        ({"error": 400}, 409),
+        ({"error": 500}, 503),
     ],
 )
 def test_failure_preserves_history(session, update, status):
     client, replies, calls = session
     replies.update(update)
+    if "login" in update:
+        chatgpt.FILE.unlink()
     assert client.post(URL, json=ITEM).status_code == status
     if "login" in update:
         assert not calls
@@ -166,7 +241,7 @@ def test_code_only_review(session, step, problem):
     event = client.post(URL, json=item).json()
     assert event["result"] == "pass"
     assert event["assessment"] == replies["review"] | {
-        "model": assessment.DEFAULT_MODEL,
+        "model": "available",
         "score": 10,
     }
     instructions, payload = calls[0].split("Exercise data follows as JSON.\n")
@@ -193,7 +268,7 @@ def test_code_rejects_written_rubric_but_preserves_old_reviews(session):
         "assessment": {
             **{k: v for k, v in MARKS.items() if k != "context"},
             "limitations": 1,
-            "model": assessment.DEFAULT_MODEL,
+            "model": "available",
             "score": 10,
         }
     }
@@ -240,7 +315,7 @@ def test_optional_feedback_preserves_local_attempt(session, step):
     assert event["result"] == "miss"
     assert event["time"] == attempt["time"]
     assert event["answer"] == attempt["answer"]
-    assert event["assessment"]["model"] == assessment.DEFAULT_MODEL
+    assert event["assessment"]["model"] == "available"
     assert client.post(URL, json=item).json() == event
     assert len(calls) == 1
     if step == 1:

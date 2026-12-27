@@ -13,7 +13,9 @@ npm start
 
 Open [DSA Coach](http://127.0.0.1:8765/) and choose **Today**. On subsequent visits, just run `npm start`.
 
-The bundled course works offline. Pyodide runs submissions in your browser. GPT feedback and interview generation are optional.
+The bundled course, local tests and self-rated reviews work offline without an account. Pyodide runs submissions in your browser.
+
+Optional [GPT feedback and interview practice](docs/execution.md#connect-chatgpt) require an eligible **ChatGPT Plus or Pro** account. Choose **Continue with ChatGPT** in the top right. You don’t need an API key. See [OpenAI’s plan eligibility guide](https://developers.openai.com/siwc/quickstart).
 
 ## Documentation
 

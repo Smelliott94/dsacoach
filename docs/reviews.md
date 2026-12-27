@@ -7,7 +7,7 @@ Open **Today** to see what’s due. To revisit a specific exercise, open its ent
 1. Recall the answer aloud, mentally or in writing. The review starts blank. **Resume saved draft** opens unfinished work and counts as supported practice.
 2. For a coding review, run the tests before revealing the solution. If you edit passing code, test it again.
 3. Select **Reveal answer**. Compare your response with your saved card and the reference. **Edit card** changes what you’ll see next time without rewriting your submission history.
-4. Choose a rating based on what you remembered before the reveal. For a written answer, **Suggest rating with GPT** gives you feedback first. You can override the suggestion.
+4. Choose a rating based on what you remembered before the reveal. For a written answer, [**Suggest rating with GPT**](execution.md#connect-chatgpt) gives you feedback first. You can override the suggestion.
 
 ## When will this come back?
 

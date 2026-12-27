@@ -39,10 +39,10 @@ try {
   await page.locator("textarea").fill("Keep a running maximum in one pass.");
   await click("Check myself");
   await click("Yes, all three");
-  await click("Continue");
+  await click("Continue →");
   await page.locator("textarea").fill("7");
   await click("Check answer");
-  await click("Continue");
+  await click("Continue →");
   const course = await (
     await page.request.get("http://127.0.0.1:8765/api/course")
   ).json();

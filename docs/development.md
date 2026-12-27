@@ -17,6 +17,12 @@ The Svelte frontend lives in `frontend/src/`. FastAPI serves the built site and 
 
 The browser test starts a temporary app with its own SQLite database. Stop your running copy first so both ports are free. The script uses `uv run --locked node frontend/browser.mjs` so Node finds the project’s Python interpreter when it starts the test server. Install Node separately.
 
+## Testing ChatGPT integration
+
+The automated tests use simulated OpenAI responses and signed test ID tokens. They require no account and consume no plan allowance. For a live check, start the app with `npm start`, [connect an eligible ChatGPT Plus or Pro account](execution.md#connect-chatgpt), select a model and grade a draft. Confirm that the preview leaves your history unchanged. Sign out and check that local practice still works.
+
+The app serves the OAuth callback at `http://127.0.0.1:8765/auth/callback`. Keep access logging disabled on that server to protect the authorization code.
+
 ## Related guides
 
 - [Where code runs](execution.md)

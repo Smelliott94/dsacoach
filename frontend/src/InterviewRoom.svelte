@@ -198,7 +198,9 @@
     </button>{/if}
 </header>
 {#if message}<p role="alert">{message}</p>{/if}
-{#if working}<p role="status">{working}</p>{/if}
+{#if working}<p role="status">
+    <span class="spinner" aria-hidden="true"></span>{working}
+  </p>{/if}
 {#if !active}
   <section>
     <small>Interview readiness</small>
@@ -228,8 +230,8 @@
       Generate {follow ? "follow-up" : "problem"} with GPT
     </button>
     <p>
-      Uses your Codex sign-in. Sends the selected topic, recent prompts for it
-      and any relevant feedback to OpenAI.
+      Sends the selected topic, recent prompts for it and any relevant feedback
+      to OpenAI using your ChatGPT plan.
     </p>
   </section>
   {#if available.length}<h2>Saved problems</h2>
@@ -282,7 +284,8 @@
         </p>{/if}
       <p>
         Your draft stays in this browser. Submitting runs all tests locally and
-        sends the problem, code and explanation to OpenAI for assessment.
+        sends the problem, code and explanation to OpenAI for assessment using
+        your ChatGPT plan.
       </p>
       <div class="actions">
         <button

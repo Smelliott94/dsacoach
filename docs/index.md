@@ -22,7 +22,7 @@ Open [DSA Coach on your computer](http://127.0.0.1:8765/). Keep the terminal ope
 3. Select **Test my recall**. Explain the idea in your own words.
 4. For coding exercises, implement `solve(x)`, return the result and choose **Run tests**. Submit when you’re ready.
 
-The bundled course and local tests work offline after setup. [GPT feedback](execution.md) and [interview generation](interviews.md) require a connection and a Codex CLI signed in with ChatGPT.
+The bundled course, local tests and self-rated reviews work offline after setup. No account is required. Optional GPT feedback and [interview practice](interviews.md) require an eligible **ChatGPT Plus or Pro** account. Choose **[Continue with ChatGPT](execution.md#connect-chatgpt)** in the top right.
 
 ## Continue learning
 

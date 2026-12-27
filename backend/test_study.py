@@ -29,7 +29,7 @@ def test_upgrade_preview_idempotency_and_restore(tmp_path, monkeypatch):
 
     def grade(model, rubric, prompt):
         assert rubric == assessment.TraceGrade
-        return rubric(score=10, weakness="none", walkthrough="Correct.")
+        return model, rubric(score=10, weakness="none", walkthrough="Correct.")
 
     monkeypatch.setattr(assessment, "structured", grade)
     data = {"unit": 0, "step": 1, "answer": "7", "traceIndex": 0, "time": 10}
@@ -67,7 +67,7 @@ def test_generated_problem_and_independent_grading(tmp_path, monkeypatch):
 
     def generate(model, rubric, prompt):
         if rubric == study.Puzzle:
-            return rubric(
+            return model, rubric(
                 prompt="Return the number of entries in the list.",
                 constraints="At most 100 numbers",
                 reference="def solve(x): return len(x)",
@@ -78,7 +78,7 @@ def test_generated_problem_and_independent_grading(tmp_path, monkeypatch):
                 ],
             )
         assert "Return the number" in prompt and "empty lists" in prompt
-        return rubric(
+        return model, rubric(
             efficiency=True,
             reasoning=False,
             complexity=True,

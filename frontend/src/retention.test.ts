@@ -227,7 +227,7 @@ it("keeps the concept image out of recognition questions until reveal", async ()
   await click(/Reveal answer/);
   expect(
     document.querySelector(".topic-heading img")?.getAttribute("src"),
-  ).toBe("/concepts/snail.png");
+  ).toBe("/concepts/lion.png");
 });
 it("keeps a coding shortcut on Run tests and invalidates a pass after an edit", async () => {
   const posts = setup(2);

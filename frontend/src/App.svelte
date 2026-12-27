@@ -1,6 +1,23 @@
 <script lang="ts">
+  import {
+    House,
+    Map as MapIcon,
+    BookOpen,
+    CodeXml,
+    Trophy,
+    ChartColumn,
+    MessagesSquare,
+    Check,
+    Circle,
+    RefreshCw,
+    Star,
+    ChevronRight,
+    ArrowRight,
+  } from "@lucide/svelte";
   import { onMount } from "svelte";
   import Shortcuts from "./Shortcuts.svelte";
+  import ChatGPT from "./ChatGPT.svelte";
+  import StorageStatus from "./StorageStatus.svelte";
   import { commands, destinations } from "./shortcuts";
   import Assess from "./Assess.svelte";
   import Feedback from "./Feedback.svelte";
@@ -45,15 +62,18 @@
     "Practice",
     "Challenge",
     "Progress",
+    "Interview",
   ];
   const icons = [
-    "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
-    "M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16",
-    "M12 6Q8 2 2 4v15q6-2 10 1 4-3 10-1V4q-6-2-10 2v14",
-    "M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
-    "M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-5 1h10",
-    "M4 20v-7m8 7V4m8 16V9",
+    House,
+    MapIcon,
+    BookOpen,
+    CodeXml,
+    Trophy,
+    ChartColumn,
+    MessagesSquare,
   ];
+
   let remote = $state(false);
   let course = $state<Unit[]>([]),
     events = $state<Attempt[]>([]),
@@ -599,9 +619,11 @@
       (e) => e.result !== "note" && !e.practiceOnly && skills[e.step] === skill,
     );
   }
+  let backupTask = $state("");
   async function download() {
     let backup = { version: 2, events, known, study: records };
     if (remote) {
+      backupTask = "Exporting…";
       try {
         const latest = await api.history();
         backup = {
@@ -613,6 +635,8 @@
       } catch (e) {
         notice = String(e);
         return;
+      } finally {
+        backupTask = "";
       }
     }
     const a = document.createElement("a");
@@ -630,6 +654,7 @@
       ? "Replace all shared history in Turso with this backup? This affects every connected device."
       : "Replace all local history with this backup?";
     if (!file || !confirm(prompt)) return;
+    backupTask = "Restoring…";
     try {
       await api.restore(JSON.parse(await file.text()));
       const history = await api.history();
@@ -641,6 +666,8 @@
       notice = "Backup restored.";
     } catch (e) {
       notice = String(e);
+    } finally {
+      backupTask = "";
     }
   }
 </script>
@@ -675,7 +702,7 @@
   src={runnerOrigin + "/frame.html"}
   bind:this={frame}
 ></iframe>
-<aside>
+<div class="topbar">
   <div class="brand">
     <svg viewBox="0 0 40 40" width="38" aria-hidden="true">
       <rect width="40" height="40" rx="12" fill="#21644f" /><path
@@ -685,42 +712,33 @@
         stroke-linejoin="round"
         fill="none"
       /><circle cx="30" cy="8" r="3" fill="#ffc568" />
-    </svg>DSA Coach
+    </svg><span>DSA Coach</span>
   </div>
-  <nav>
-    {#each nav as n, i}<button
-        class={page === i ? "active" : ""}
+  {#if busy || backupTask || (!course.length && !notice)}
+    <div class="loading-rail" aria-hidden="true"></div>
+  {/if}
+  <Shortcuts {nav} />
+  <ChatGPT />
+</div>
+<aside>
+  <nav aria-label="Main">
+    {#each icons as Icon, i}
+      <button
+        class={{ active: page === i }}
+        aria-current={page === i ? "page" : undefined}
         disabled={busy || !course.length}
         data-key={"go-" + destinations[i]}
         onclick={() => navigate(i)}
       >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          fill="none"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d={icons[i]} />
-        </svg>{n}<kbd aria-hidden="true">G {destinations[i].toUpperCase()}</kbd>
-      </button>{/each}
-    <button
-      class={{ active: page === 6 }}
-      disabled={busy || !course.length}
-      onclick={() => go(6)}
-    >
-      Interview
-    </button>
+        <Icon size={20} strokeWidth={1.85} aria-hidden="true" />
+        {nav[i]}<kbd aria-hidden="true">G {destinations[i].toUpperCase()}</kbd>
+      </button>
+    {/each}
   </nav>
-  <Shortcuts {nav} />
   <footer>
     {#if course.length}
-      <span class="dot"></span> {remote ? "Saved to Turso" : "Saved locally"}
+      <StorageStatus {remote} />
     {/if}
-    <p>Python · Optional GPT review</p>
   </footer>
 </aside>
 <main>
@@ -731,7 +749,9 @@
       <p>Check that DSA Coach is running and can access your progress.</p>
       <button onclick={() => window.location.reload()}>Try again</button>
     {:else}
-      <h2>Opening your workspace…</h2>
+      <h2>
+        <span class="spinner" aria-hidden="true"></span>Opening your workspace…
+      </h2>
     {/if}
   {:else if page === 0}
     <header>
@@ -759,7 +779,8 @@
           ]} · 20–30 min
         </p>
         <button class="primary" data-key="resume" onclick={resume}>
-          {events.length ? "Continue session" : "Start session"} &nbsp; →
+          {events.length ? "Continue session" : "Start session"}
+          <ArrowRight size={16} aria-hidden="true" />
           <kbd aria-hidden="true">Enter</kbd>
         </button>
         {#if target.step !== 3}{@render knownButton(target.unit)}{/if}
@@ -775,15 +796,17 @@
         <button onclick={() => go(6)}>Open interview practice</button>
       </section>{/if}
     <div class="metrics">
-      {#each [[today.length, "Attempts today"], [plan.due.length, "Reviews due"], [plan.mastered, "Concepts mastered"]] as metric, i}
+      {#each [{ Icon: Check, count: today.length, label: "Attempts today" }, { Icon: RefreshCw, count: plan.due.length, label: "Reviews due" }, { Icon: Star, count: plan.mastered, label: "Concepts mastered" }] as { Icon, count, label }, i}
         <button
           onclick={() =>
             i === 1 && plan.due.length && target
               ? go(3, target.unit, target.step)
               : go(5)}
         >
-          <span class={"badge c" + i}>{["✓", "↻", "☆"][i]}</span>
-          <div><strong>{metric[0]}</strong>{metric[1]}</div>
+          <span class={"badge c" + i}>
+            <Icon size={24} aria-hidden="true" />
+          </span>
+          <div><strong>{count}</strong>{label}</div>
         </button>
       {/each}
     </div>
@@ -796,7 +819,11 @@
         {#each steps as name, i}
           <button onclick={() => target && go(i === 0 ? 2 : 3, target.unit, i)}>
             <b class={plan.byId[target.unit][i].passed ? "check" : ""}>
-              {plan.byId[target.unit][i].passed ? "✓" : i + 1}
+              {#if plan.byId[target.unit][i].passed}<Check
+                  size={17}
+                  strokeWidth={2.6}
+                  aria-label="Completed"
+                />{:else}{i + 1}{/if}
             </b>
             <div>
               {name}
@@ -810,7 +837,10 @@
                 ][i]}
               </p>
             </div>
-            <span>{[4, 3, 8, 3, 10][i]} min　›</span>
+            <span>{[4, 3, 8, 3, 10][i]} min</span><ChevronRight
+              size={17}
+              aria-hidden="true"
+            />
           </button>
         {/each}
       </section>
@@ -841,7 +871,11 @@
                 <div class="exercises">
                   {#each steps as name, index}
                     <em class={{ passed: plan.byId[u.id][index].passed }}>
-                      {plan.byId[u.id][index].passed ? "✓" : "○"}
+                      {#if plan.byId[u.id][index].passed}
+                        <Check size={14} aria-hidden="true" />
+                      {:else}
+                        <Circle size={11} aria-hidden="true" />
+                      {/if}
                       {name}
                     </em>
                   {/each}
@@ -849,7 +883,7 @@
               </div>
               <span>
                 {plan.byId[u.id].filter((s) => s.passed).length} of {steps.length}
-                exercises passed　›
+                exercises passed <ChevronRight size={16} aria-hidden="true" />
               </span>
             </button>
           {/if}{/each}
@@ -898,8 +932,9 @@
     <header>
       <h1>{nav[page]}</h1>
       <div>
-        <button onclick={download}>Export</button>
-        <button onclick={() => document.getElementById("file")?.click()}>
+        {#if backupTask}<span role="status"><span class="spinner" aria-hidden="true"></span> {backupTask}</span>{/if}
+        <button disabled={!!backupTask} onclick={download}>Export</button>
+        <button disabled={!!backupTask} onclick={() => document.getElementById("file")?.click()}>
           Restore
         </button><input
           hidden
@@ -966,7 +1001,7 @@
       <section>
         {#each confusions as [label, count]}<p>{label} · {count}×</p>{/each}
       </section>{/if}
-    {#if weaknesses.length}<h2>GPT review themes</h2>
+    {#if weaknesses.length}<h2>AI review themes</h2>
       <section>
         {#each weaknesses as [label, count]}<p>
             {label} · {count}
@@ -996,12 +1031,10 @@
         {/if}
         {#if e.rating}<p>
             {e.rating}{e.suggestion
-              ? " · GPT suggested " + e.suggestion
+              ? " · AI suggested " + e.suggestion
               : ""}{e.practiceOnly ? " · Practice only" : ""}
           </p>{/if}
-        <pre>{e.result !== "note" && [2, 4].includes(e.step)
-            ? (historyCode[events.indexOf(e)] ?? "Formatting…")
-            : e.answer}</pre>
+        <pre>{#if e.result !== "note" && [2, 4].includes(e.step)}{#if historyCode[events.indexOf(e)] !== undefined}{historyCode[events.indexOf(e)]}{:else}<span class="spinner" aria-hidden="true"></span>Formatting…{/if}{:else}{e.answer}{/if}</pre>
         {#if e.assessment}<Feedback
             review={e.assessment}
             step={e.step}
@@ -1172,7 +1205,7 @@
                       ? grade(choice === unit.title)
                       : run()}
             >
-              {busy
+              {#if busy}<span class="spinner" aria-hidden="true"></span>{/if}{busy
                 ? "Working…"
                 : step === 2 || step === 4
                   ? "Run tests"

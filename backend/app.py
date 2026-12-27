@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, Field
 
-from backend import assessment
+from backend import assessment, chatgpt, responses
 from backend import study as learning
 from backend.assessment import (
     Assessment,
@@ -24,6 +24,8 @@ from curriculum.store import load_course
 
 store = HistoryStore.configured(ROOT)
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(chatgpt.router)
+app.include_router(responses.router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 course = load_course()
 by_id = {unit["id"]: unit for unit in course}
@@ -88,6 +90,9 @@ async def local(request: Request, call_next):
 
         return Response(status_code=403)
     response = await call_next(request)
+    if request.url.path.startswith(("/auth/", "/api/auth/", "/api/assessment/status")):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     return response
@@ -105,6 +110,11 @@ def format_draft(draft: Draft):
 @app.get("/api/course")
 def lessons():
     return course
+
+
+@app.post("/api/storage/status")
+def storage_status():
+    return JSONResponse(store.details(), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/history")
@@ -153,11 +163,6 @@ def exclusive_review():
         yield
     finally:
         review_lock.release()
-
-
-@app.get("/api/assessment/status")
-def assessment_status():
-    return assessment.status()
 
 
 @app.put("/api/study")

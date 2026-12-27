@@ -122,3 +122,18 @@ def test_compaction_examples_show_the_edit():
     unit = next(u for u in app.course if u["title"] == "In-place compaction")
     assert unit["base"]["tests"][0] == [[0, 3, 0, 2], [3, 2, 0, 0]]
     assert unit["variant"]["tests"][0] == [[1, 1, 2, 2, 1], [1, 2, 1]]
+
+
+def test_storage_status(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "store", app.HistoryStore(tmp_path / "progress.sqlite"))
+    client = TestClient(app.app)
+    response = client.post("/api/storage/status", json={})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert body["engine"] == "SQLite"
+    assert body["database"] == "progress.sqlite"
+    assert body["connected"] is True
+    assert isinstance(body["latencyMs"], int)
+    assert body["events"] == 0 and body["study"] == 0 and body["known"] == 0
+    assert "token" not in body and "url" not in body

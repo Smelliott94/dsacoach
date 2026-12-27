@@ -1,6 +1,6 @@
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 export const mod = mac ? "⌘" : "Ctrl";
-export const destinations = ["t", "r", "l", "p", "c", "s"];
+export const destinations = ["t", "r", "l", "p", "c", "s", "i"];
 export const commands = {
   submit: mod + " Enter",
   assess: mod + " Shift Enter",
@@ -19,6 +19,7 @@ export function keyboard(openHelp: () => void) {
     if (
       e.defaultPrevented ||
       e.isComposing ||
+      target.closest('[role="combobox"], [role="listbox"]') ||
       document.querySelector("dialog[open]")
     )
       return;

@@ -67,7 +67,7 @@ it("sends only on click, permits a supported revision before revealing the refer
   expect(requests).toHaveLength(0);
   await click(/Grade with GPT/);
   await screen.findByText("Explained the invariant.");
-  expect(requests[0].model).toBe("gpt-6-luna");
+  expect(requests[0].model).toBe("auto");
   expect(screen.queryByText(course[0].lesson)).toBeNull();
   await click(/Revise answer/);
   expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(

@@ -7,6 +7,8 @@ import sqlite3
 from contextlib import closing, contextmanager
 from itertools import batched
 from pathlib import Path
+from time import perf_counter
+from urllib.parse import urlsplit
 
 import turso_serverless
 from dotenv import dotenv_values
@@ -82,6 +84,32 @@ class HistoryStore:
                 )
                 self._initialized = True
             yield con
+
+    def details(self):
+        """Probe the configured store without including credentials or learner data."""
+        host = urlsplit(self.url).hostname if self.url else None
+        result = {
+            "engine": "Turso" if host else "SQLite",
+            "database": host.removesuffix(".turso.io") if host else self.path.name,
+            "host": host,
+        }
+        started = perf_counter()
+        try:
+            with self.connection() as con:
+                counts = con.execute(
+                    "SELECT (SELECT count(*) FROM history),"
+                    " (SELECT count(*) FROM study), (SELECT count(*) FROM known)"
+                ).fetchone()
+        except (turso_serverless.Error, sqlite3.Error, OSError):
+            return {**result, "connected": False}
+        return {
+            **result,
+            "connected": True,
+            "latencyMs": round((perf_counter() - started) * 1000),
+            "events": counts[0],
+            "study": counts[1],
+            "known": counts[2],
+        }
 
     def save_study(self, key, data):
         with self.connection() as con:

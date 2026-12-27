@@ -39,7 +39,7 @@
       {:else}
         <pre><code>{review.interview_code.trimEnd()}</code></pre>
       {/if}
-      <small>GPT examples · Syntax checked, not run against the tests</small>
+      <small>AI examples · Syntax checked, not run against the tests</small>
     {:else if review.improvement.trim()}
       <strong>Suggested change</strong>
       <p>{review.improvement}</p>

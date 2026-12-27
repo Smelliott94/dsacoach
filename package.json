@@ -6,7 +6,7 @@
     "npm": ">=10"
   },
   "scripts": {
-    "clean": "git clean -fdx -e \"*.sqlite\" -e \"personal_progress.sqlite-*\" -e \".env\"",
+    "clean": "git clean -nfdx -e \"*.sqlite\" -e \"personal_progress.sqlite-*\" -e \".env\"",
     "setup": "uv sync --locked && npm --prefix frontend ci --include=dev --no-audit --no-fund && npm run build",
     "build": "npm --prefix frontend run build",
     "start": "uv run --offline --no-sync python run.py",

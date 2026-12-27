@@ -31,14 +31,15 @@
   } = $props();
   const reviewId = crypto.randomUUID();
   let assessment = $state<Assessment>(),
-    message = $state("");
+    message = $state(""),
+    previewing = $state(false);
   let suggestion = $derived(assessment ? suggested(assessment) : undefined);
   let coding = $derived(step === 2 || step === 4);
   let practiceOnly = $derived(
     coding && verdict === undefined && !failed && !assisted,
   );
   async function preview() {
-    busy = true;
+    busy = previewing = true;
     message = "";
     try {
       assessment = coding
@@ -61,7 +62,7 @@
     } catch (e) {
       message = String(e) + " You can still rate yourself.";
     } finally {
-      busy = false;
+      busy = previewing = false;
     }
   }
   async function rate(rating: Rating) {
@@ -95,7 +96,7 @@
     } catch (e) {
       message = String(e);
     } finally {
-      busy = false;
+      busy = previewing = false;
     }
   }
 </script>
@@ -104,15 +105,17 @@
 {#if assessment}
   <Feedback review={assessment} {step} advisory={coding} />
   <p>
-    GPT suggests <strong>{suggestion}</strong>. Choose any rating to confirm.
+    AI suggests <strong>{suggestion}</strong>. Choose any rating to confirm.
   </p>
 {:else if answer.trim() && answer !== starter(step)}
   <button disabled={busy} data-key="assess" onclick={preview}>
-    Suggest rating with GPT
+    {#if previewing}<span class="spinner" aria-hidden="true"></span>{/if}{previewing
+      ? "Assessing…"
+      : "Suggest rating with GPT"}
   </button>
   <p>
     Sends the exercise, relevant lesson or test context and your original answer
-    to OpenAI.
+    to OpenAI using your ChatGPT plan.
   </p>
 {/if}
 {#if message}<p role="alert">{message}</p>{/if}

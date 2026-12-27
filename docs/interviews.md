@@ -1,6 +1,6 @@
 # Interview practice
 
-Use **Interview** to try a new problem without seeing the algorithm name or topic illustration. You need the Codex CLI signed in with ChatGPT to generate questions and grade explanations.
+Use **Interview** to try a new problem without seeing the algorithm name or topic illustration. [Connect an eligible ChatGPT Plus or Pro account](execution.md#connect-chatgpt) to generate questions and grade explanations.
 
 ## Solve a problem
 

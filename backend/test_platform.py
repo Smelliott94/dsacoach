@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import run
-from backend import assessment, runtime
+from backend import runtime
 from backend.history import HistoryStore
 
 
@@ -30,16 +30,6 @@ def test_bind_failure_releases_both_sockets(monkeypatch, error, hint):
         run.bind(stack, 8766)
     first.__exit__.assert_called_once()
     second.__exit__.assert_called_once()
-
-
-def test_cross_platform_cli_environment(monkeypatch):
-    monkeypatch.setenv("USERPROFILE", r"C:\Users\DSA Student")
-    monkeypatch.setenv("SYSTEMROOT", r"C:\Windows")
-    monkeypatch.setenv("OPENAI_API_KEY", "secret")
-    monkeypatch.setenv("XDG_CONFIG_HOME", "/home/student/.config")
-    env = assessment.environment()
-    assert "USERPROFILE" in env and "SYSTEMROOT" in env and "XDG_CONFIG_HOME" in env
-    assert "OPENAI_API_KEY" not in env
 
 
 def test_history_unicode_and_stale_update(tmp_path):

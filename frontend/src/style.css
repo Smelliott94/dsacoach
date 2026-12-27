@@ -22,11 +22,11 @@ p {
 }
 aside {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: var(--bar) auto 0 0;
   width: 236px;
   border-right: 1px solid var(--edge);
   background: #fff;
-  padding: 36px 22px;
+  padding: 24px 16px;
   display: flex;
   flex-direction: column;
 }
@@ -45,7 +45,7 @@ header,
   font-weight: 750;
   font-size: 22px;
   letter-spacing: -0.9px;
-  margin: 0 6px 48px;
+  margin-right: auto;
 }
 button,
 input,
@@ -73,11 +73,14 @@ button:disabled {
 nav button {
   width: 100%;
   border: 0;
-  margin-bottom: 7px;
   color: var(--sub);
-  gap: 14px;
+  display: grid;
+  grid-template-columns: 20px 1fr 36px;
+  text-align: left;
+  gap: 11px;
   font-size: 15px;
-  padding: 13px 15px;
+  padding: 12px;
+  margin-bottom: 4px;
 }
 .active,
 button.active:hover:not(:disabled) {
@@ -332,11 +335,11 @@ hr {
   aside {
     position: static;
     width: auto;
-    padding: 16px;
+    padding: 8px 12px;
     border: 0;
   }
   .brand {
-    margin: 0 0 14px;
+    font-size: 20px;
   }
   nav {
     display: flex;
@@ -344,6 +347,8 @@ hr {
   }
   nav button {
     width: auto;
+    display: flex;
+    flex: none;
     font-size: 14px;
     margin: 0;
     gap: 6px;
@@ -416,7 +421,12 @@ button kbd {
   margin-left: 4px;
 }
 nav button kbd {
-  margin-left: auto;
+  margin: 0;
+  padding: 1px 0;
+  text-align: center;
+  border-color: var(--edge);
+  background: #ffffffaa;
+  font-variant-numeric: tabular-nums;
 }
 aside {
   overflow-y: auto;
@@ -479,6 +489,12 @@ aside {
   gap: 5px 13px;
   margin-top: 7px;
 }
+.exercises em,
+.roadmap button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 .exercises em {
   font-size: 13px;
   font-weight: 400;
@@ -537,4 +553,102 @@ aside {
 }
 .recall-guide {
   font-size: 0.94rem;
+}
+
+:root {
+  --bar: 72px;
+  scroll-padding-top: calc(var(--bar) + 12px);
+}
+body {
+  padding-top: var(--bar);
+}
+.topbar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: var(--bar);
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: white;
+  border-bottom: 1px solid var(--edge);
+}
+.topbar button:focus-visible,
+nav button:focus-visible {
+  outline: 3px solid #509884;
+  outline-offset: 2px;
+}
+nav svg,
+.rows svg,
+.brand svg {
+  flex: none;
+  display: block;
+}
+.hero button svg {
+  vertical-align: middle;
+  margin-left: 6px;
+}
+.rows button > svg {
+  color: var(--sub);
+}
+@media (max-width: 660px) {
+  :root {
+    --bar: 62px;
+  }
+  .topbar {
+    padding: 0 12px;
+    gap: 6px;
+  }
+  .brand {
+    gap: 8px;
+    font-size: 17px;
+    white-space: nowrap;
+  }
+  .brand svg {
+    width: 32px;
+  }
+}
+@media (max-width: 430px) {
+  .brand span {
+    display: none;
+  }
+}
+
+.spinner {
+  display:inline-block;
+  width:1em;
+  height:1em;
+  flex:none;
+  vertical-align:-.13em;
+  border-radius:50%;
+  background:conic-gradient(from 45deg,transparent,currentColor);
+  mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),black calc(100% - 2px));
+  animation:coach-spin .8s linear infinite;
+}
+button .spinner,p .spinner {margin-right:7px}
+@keyframes coach-spin { to {transform:rotate(360deg)} }
+@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
+
+.loading-rail {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.loading-rail::after {
+  content: "";
+  display: block;
+  height: 100%;
+  width: 46%;
+  background: linear-gradient(90deg, transparent, #72bd98, var(--green), transparent);
+  animation: progress-sweep 1.45s ease-in-out .16s infinite both;
+}
+@keyframes progress-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(220%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-rail::after { animation: none; width: 100%; }
 }
