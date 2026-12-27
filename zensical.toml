@@ -1,0 +1,45 @@
+[project]
+site_name = "DSA Coach"
+site_description = "Practice Python algorithms, review from memory and prepare for technical interviews."
+site_url = "https://smelliott94.github.io/dsacoach/"
+repo_url = "https://github.com/Smelliott94/dsacoach"
+repo_name = "Smelliott94/dsacoach"
+edit_uri = "edit/main/docs/"
+nav = [
+    { "Get started" = "index.md" },
+    { "Practice" = [
+        { "Spaced reviews" = "reviews.md" },
+        { "Interview practice" = "interviews.md" },
+        { "Curriculum updates" = "curriculum.md" },
+    ] },
+    { "Your data" = [
+        { "Progress and backups" = "progress.md" },
+        { "Where code runs" = "execution.md" },
+    ] },
+    { "Contribute" = [
+        { "Development" = "development.md" },
+        { "Course authoring" = "authoring.md" },
+        { "Documentation" = "documentation.md" },
+    ] },
+]
+
+[project.theme]
+logo = "assets/coach.svg"
+favicon = "assets/coach.svg"
+features = ["content.action.edit", "content.code.copy", "navigation.sections", "navigation.footer", "navigation.top", "search.highlight"]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "teal"
+accent = "teal"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "teal"
+accent = "teal"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
