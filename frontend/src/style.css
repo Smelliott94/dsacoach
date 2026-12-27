@@ -441,24 +441,6 @@ aside {
     display: none;
   }
 }
-.test-examples {
-  margin: 16px 0;
-  font-size: 14px;
-}
-.worked-case {
-  background: #f3f6f4;
-  border-radius: 10px;
-  padding: 12px 16px;
-  margin-top: 8px;
-}
-.worked-case pre {
-  margin: 0;
-  padding: 0;
-  font-weight: 600;
-}
-.worked-case p {
-  margin: 4px 0 0;
-}
 .test-pass,
 .test-fail {
   border-left: 4px solid;

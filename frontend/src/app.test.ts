@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, fireEvent, screen, cleanup } from "@testing-library/svelte";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
+import { click } from "./test-helpers";
 import App from "./App.svelte";
 import course from "../test-course.mjs";
 
@@ -12,10 +13,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-
-async function click(name: RegExp) {
-  await fireEvent.click(await screen.findByRole("button", { name }));
-}
 
 function renderCourse(
   lessons = course,
