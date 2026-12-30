@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PythonFrame from "../../components/PythonFrame.svelte";
   import Spinner from "../../components/Spinner.svelte";
 
   import { request } from "../../lib/api";
@@ -19,7 +20,6 @@
     course,
     events,
     interviews,
-    frame,
     persist,
     busy = $bindable(),
     now,
@@ -27,11 +27,11 @@
     course: Unit[];
     events: Attempt[];
     interviews: Interview[];
-    frame: HTMLIFrameElement;
     persist: (i: Interview) => Promise<void>;
     busy: boolean;
     now: number;
   } = $props();
+  let frame = $state<HTMLIFrameElement>()!;
   let selected = $state(""),
     code = $state(""),
     explanation = $state(""),
@@ -186,6 +186,10 @@
     message = "Problem excluded from readiness and follow-up practice.";
   }
 </script>
+
+{#if !active || editing}
+  <PythonFrame bind:frame />
+{/if}
 
 <header>
   <h1>Interview practice</h1>

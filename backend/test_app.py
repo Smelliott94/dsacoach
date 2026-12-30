@@ -42,7 +42,7 @@ def test_course():
 
 
 def test_offline_assets():
-    from backend.runtime import check_build, runner
+    from backend.runtime import check_build, runner, worker_version
 
     check_build()
 
@@ -52,9 +52,13 @@ def test_offline_assets():
     assert site.get("/api/course").json() == records.course
     assert site.get("/runtime/runner.js").status_code == 404
     assert runtime.get("/api/history").status_code == 404
+    for name in ("frame.html", "frame.js", "runtime-config.js"):
+        response = runtime.get("/" + name)
+        assert response.status_code == 200
+        assert "immutable" not in response.headers.get("cache-control", "")
+    version = worker_version()
+    assert f"/{version}/runner.js" in runtime.get("/runtime-config.js").text
     for name in (
-        "frame.html",
-        "frame.js",
         "grade.py",
         "runner.js",
         "pyodide.js",
@@ -63,11 +67,19 @@ def test_offline_assets():
         "python_stdlib.zip",
         "pyodide-lock.json",
     ):
-        response = runtime.get("/" + name)
+        response = runtime.get(f"/{version}/{name}")
         assert response.status_code == 200
+        assert "immutable" in response.headers["cache-control"]
         assert "content-security-policy" in response.headers
         if name.endswith(".wasm"):
             assert response.headers["content-type"] == "application/wasm"
+            assert response.headers["content-encoding"] == "gzip"
+            assert response.headers["vary"] == "Accept-Encoding"
+            plain = runtime.get(
+                f"/{version}/{name}", headers={"Accept-Encoding": "identity"}
+            )
+            assert "content-encoding" not in plain.headers
+            assert plain.content == response.content
 
 
 def test_ruff_format():

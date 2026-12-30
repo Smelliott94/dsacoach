@@ -9,7 +9,9 @@ Practice and interview submissions run in a fresh browser worker using Pyodide. 
 | Run the reference checks in `npm test` | Pyodide in Node.js |
 | Import trusted author files to build a course | Local Python |
 
-The app listens on `127.0.0.1:8765`. The Python runner uses a separate origin on port `8766`. Each worker has four seconds to execute the tests after startup.
+The app listens on `127.0.0.1:8765`. The Python runner uses a separate origin on port `8766`. Coding exercises, interview generation and the interview editor preload one worker. After each run the frame terminates that worker before warming up a fresh one. Leaving these views releases the worker. Each worker has four seconds to execute the tests after startup.
+
+The worker, grader and Pyodide files share a URL based on their contents. The browser can reuse cached files across runs for up to one year. Rebuilding with changed files produces a new URL.
 
 ## Using a released course
 

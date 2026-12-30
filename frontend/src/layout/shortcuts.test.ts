@@ -169,6 +169,7 @@ it("cycles Python suggestions, accepts, indents, undoes and submits once", async
   await press("Tab");
   expect(code()).toEqual("    " + first);
   const frame = document.querySelector("iframe")!;
+  frame.dispatchEvent(new Event("load"));
   const runner = vi.spyOn(frame.contentWindow!, "postMessage");
   for (const k of ["c", "v"]) expect(await press(k, submit)).toBe(true);
   await press("F", { ...submit, shiftKey: true });
@@ -197,7 +198,11 @@ it("cycles Python suggestions, accepts, indents, undoes and submits once", async
     /✗ Failed.*expected None/,
   );
   await key("]");
+  expect(document.querySelector("iframe")).toBeNull();
   await key("[");
+  const freshFrame = document.querySelector("iframe")!;
+  expect(freshFrame).not.toBe(frame);
+  const freshRunner = vi.spyOn(freshFrame.contentWindow!, "postMessage");
   screen.getByText(/Tests failed/);
   expect(document.querySelector(".test-fail")?.textContent).toContain(
     "expected None",
@@ -213,10 +218,12 @@ it("cycles Python suggestions, accepts, indents, undoes and submits once", async
   expect(screen.queryByText(/Submit & continue/)).toBeNull();
   expect(document.querySelector(".test-fail")).toBeNull();
   await fireEvent.click(screen.getByRole("button", { name: "Run tests" }));
-  await waitFor(() => expect(runner).toHaveBeenCalledTimes(2));
+  expect(freshRunner).not.toHaveBeenCalled();
+  freshFrame.dispatchEvent(new Event("load"));
+  await waitFor(() => expect(freshRunner).toHaveBeenCalledOnce());
   window.dispatchEvent(
     new MessageEvent("message", {
-      source: frame.contentWindow,
+      source: freshFrame.contentWindow,
       origin: "http://127.0.0.1:8766",
       data: { rows: [{ ok: true, input: "[]", got: "None", want: "None" }] },
     }),
@@ -364,6 +371,7 @@ it("keeps Transfer editable on runtime errors and records a miss only on finish"
   await key("p");
   await fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
   const frame = document.querySelector("iframe")!;
+  frame.dispatchEvent(new Event("load"));
   const runner = vi.spyOn(frame.contentWindow!, "postMessage");
   for (const system of [true, false]) {
     await fireEvent.click(screen.getByRole("button", { name: "Run tests" }));
@@ -426,6 +434,7 @@ it("grades the draft, shows both approaches, and submits only the matching grade
   await screen.findByText("Grade with GPT");
   expect(document.querySelector(".feedback")).toBeNull();
   const frame = document.querySelector("iframe")!;
+  frame.dispatchEvent(new Event("load"));
   const runner = vi.spyOn(frame.contentWindow!, "postMessage");
   await fireEvent.click(screen.getByRole("button", { name: "Run tests" }));
   await waitFor(() => expect(runner).toHaveBeenCalledOnce());

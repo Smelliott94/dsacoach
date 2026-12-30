@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PythonFrame from "../../components/PythonFrame.svelte";
   import { isCodingStep } from "../../lib/model";
   import { commands } from "../../layout/shortcuts";
   import Spinner from "../../components/Spinner.svelte";
@@ -10,6 +11,9 @@
 </script>
 
 {#if !exercise.done && !exercise.revealed}
+  {#if isCodingStep(exercise.step)}
+    <PythonFrame bind:frame={session.runner.frame} />
+  {/if}
   <div class="actions">
     {#if exercise.recall}<button
         class={{ primary: !isCodingStep(exercise.step) }}

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { runnerOrigin } from "./lib/runtime";
   import Header from "./layout/Header.svelte";
   import Sidebar from "./layout/Sidebar.svelte";
   import Spinner from "./components/Spinner.svelte";
@@ -14,12 +13,6 @@
   session.mount();
 </script>
 
-<iframe
-  hidden
-  title="Local Python runtime"
-  src={runnerOrigin + "/frame.html"}
-  bind:this={session.runner.frame}
-></iframe>
 <Header {session} /><Sidebar {session} />
 <main>
   {#if session.notice}<p role="alert">{session.notice}</p>{/if}
@@ -46,7 +39,6 @@
       course={session.progress.course}
       events={session.progress.events}
       interviews={session.progress.interviews}
-      frame={session.runner.frame}
       persist={session.progress.persist}
       bind:busy={session.busy}
       now={session.now}

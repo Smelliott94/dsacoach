@@ -2,13 +2,14 @@
 
 import asyncio
 import errno
+import os
 import socket
 from contextlib import ExitStack, nullcontext
 
 import uvicorn
 
 from backend.app import app
-from backend.runtime import APP_ORIGIN, APP_PORT, HOST, RUNNER_PORT, check_build, runner
+from backend.runtime import APP_PORT, HOST, RUNNER_PORT, check_build, runner
 
 
 class RunnerServer(uvicorn.Server):
@@ -36,18 +37,24 @@ def bind(stack: ExitStack, port: int):
     return sock
 
 
-async def main():
+async def main(*, ephemeral=False):
     check_build()
     with ExitStack() as stack:
         # Reserve both ports before serving either origin.
-        site = bind(stack, APP_PORT)
-        sandbox = bind(stack, RUNNER_PORT)
+        site = bind(stack, 0 if ephemeral else APP_PORT)
+        sandbox = bind(stack, 0 if ephemeral else RUNNER_PORT)
+        site_port = site.getsockname()[1]
+        runner_port = sandbox.getsockname()[1]
+        runner.state.app_origin = f"http://{HOST}:{site_port}"
+        app.state.runner_origin = f"http://{HOST}:{runner_port}"
         primary = uvicorn.Server(
-            uvicorn.Config(app, host=HOST, port=APP_PORT, access_log=False)
+            uvicorn.Config(app, host=HOST, port=site_port, access_log=False)
         )
-        secondary = RunnerServer(uvicorn.Config(runner, host=HOST, port=RUNNER_PORT))
+        secondary = RunnerServer(
+            uvicorn.Config(runner, host=HOST, port=runner_port, access_log=False)
+        )
         print(
-            f"DSA Coach - open {APP_ORIGIN}/ in your browser. Press Ctrl+C to stop.",
+            f"DSA Coach - open {runner.state.app_origin}/ in your browser. Press Ctrl+C to stop.",
             flush=True,
         )
         async with asyncio.TaskGroup() as group:
@@ -66,6 +73,6 @@ async def main():
 
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        asyncio.run(main(ephemeral=os.getenv("COACH_EPHEMERAL_PORTS") == "1"))
     except KeyboardInterrupt:
         pass

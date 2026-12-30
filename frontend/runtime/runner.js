@@ -2,7 +2,7 @@ importScripts("pyodide.js");
 
 async function start() {
   const [py, response] = await Promise.all([
-    loadPyodide({ indexURL: self.location.origin + "/" }),
+    loadPyodide({ indexURL: new URL(".", self.location.href).href }),
     fetch("grade.py"),
   ]);
   if (!response.ok) throw new Error("Python grader unavailable");

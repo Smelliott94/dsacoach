@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from backend.auth import routes as auth
 from backend.learning import routes as learning
-from backend.runtime import DIST, LOCAL_HOSTS, Assets
+from backend.runtime import DIST, LOCAL_HOSTS, RUNNER_ORIGIN, Assets, config_script
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(auth.router)
@@ -39,6 +39,14 @@ async def local(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     return response
+
+
+app.state.runner_origin = RUNNER_ORIGIN
+
+
+@app.get("/runtime-config.js")
+async def runtime_config():
+    return config_script(runnerOrigin=app.state.runner_origin)
 
 
 app.mount("/", Assets(directory=DIST / "site", html=True, check_dir=False))

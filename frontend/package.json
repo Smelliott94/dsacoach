@@ -6,7 +6,7 @@
     "build": "vite build && node build-runtime.mjs",
     "check": "svelte-check",
     "runtime": "node check-runtime.mjs",
-    "browser:install": "playwright install chromium --only-shell"
+    "browser:install": "playwright install chromium --only-shell --with-deps"
   },
   "license": "ISC",
   "type": "module",

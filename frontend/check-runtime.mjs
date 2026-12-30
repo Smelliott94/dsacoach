@@ -2,12 +2,16 @@ import course from "./test-course.mjs";
 import { resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 globalThis.require = createRequire(import.meta.url);
-globalThis.__dirname = resolve("dist", "runtime");
+globalThis.__dirname = resolve(
+  "dist",
+  "runtime",
+  readFileSync("dist/runtime/version.txt", "utf8"),
+);
 import { loadPyodide } from "pyodide";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const py = await loadPyodide({ indexURL: globalThis.__dirname + sep });
-const grade = readFileSync("dist/runtime/grade.py", "utf8");
+const grade = readFileSync(resolve(globalThis.__dirname, "grade.py"), "utf8");
 function run(p) {
   py.globals.set("payload", JSON.stringify(p));
   return JSON.parse(py.runPython(grade));

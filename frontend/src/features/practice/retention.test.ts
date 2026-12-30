@@ -89,6 +89,7 @@ function setup(step = 0) {
 }
 function runner(results: boolean[]) {
   const frame = document.querySelector("iframe")!;
+  frame.dispatchEvent(new Event("load"));
   return vi
     .spyOn(frame.contentWindow!, "postMessage")
     .mockImplementation((data: any) => {
@@ -191,6 +192,7 @@ it("validates both references, masks the concept and recovers a pending grade", 
   });
   await click(/Submit interview/);
   await screen.findByText(/Offline/);
+  expect(document.querySelector("iframe")).toBeNull();
   expect(posts.filter((p) => p.url === "/api/study")).toHaveLength(2);
   await click(/Retry GPT grading/);
   await screen.findByText("Explain why it works.");
