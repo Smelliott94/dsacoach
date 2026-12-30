@@ -1,4 +1,4 @@
-import httpx
+import httpx2
 from fastapi import HTTPException
 
 from backend.ai import transport
@@ -13,11 +13,11 @@ def fetch_models(access_token: str) -> list[dict[str, str]]:
             f"{transport.API_BASE}/models",
             headers={"Authorization": f"Bearer {access_token}"},
         )
-    except httpx.TimeoutException as exc:
+    except httpx2.TimeoutException as exc:
         raise HTTPException(
             504, "Loading models timed out. Check your connection and retry."
         ) from exc
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         raise HTTPException(
             503, "Could not load ChatGPT models. Check your connection."
         ) from exc

@@ -5,20 +5,20 @@ description = "Offline Python data structures and algorithms coach"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.168.4,<1",
-    "filelock>=3.18,<4",
-    "httpx>=0.29,<1",
-    "pydantic>=2.14.4,<3",
-    "pyjwt[crypto]>=2.10,<3",
+    "fastapi>=0.168.4",
+    "filelock>=3.18",
+    "httpx2>=2.18.4",
+    "pydantic>=2.14.4",
+    "pyjwt[crypto]>=2.10",
     "python-dotenv>=1.2.5",
     "ruff==0.17.8",
     "turso-serverless>=0.1.0",
-    "uvicorn>=0.58.0,<1",
+    "uvicorn>=0.58.0",
 ]
 
 [dependency-groups]
 dev = [
-    "pytest>=9.2,<10",
+    "pytest>=9.2",
 ]
 docs = [
     "zensical>=0.1.8",

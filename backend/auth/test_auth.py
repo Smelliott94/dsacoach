@@ -3,7 +3,7 @@ import os
 import time
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
+import httpx2
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -67,17 +67,17 @@ def oauth(monkeypatch, tmp_path):
     def fake(request):
         state["calls"].append(request)
         if str(request.url) == protocol.DISCOVERY_URL:
-            return httpx.Response(200, json=DISCOVERY)
+            return httpx2.Response(200, json=DISCOVERY)
         if str(request.url) == DISCOVERY["jwks_uri"]:
-            return httpx.Response(200, json={"keys": [jwk]})
+            return httpx2.Response(200, json={"keys": [jwk]})
         if str(request.url) == DISCOVERY["token_endpoint"]:
             form = parse_qs(request.content.decode())
             if form.get("grant_type") == ["refresh_token"]:
                 if state["refresh_status"] != 200:
-                    return httpx.Response(
+                    return httpx2.Response(
                         state["refresh_status"], json={"error": "invalid_grant"}
                     )
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json={
                         "access_token": "access-refreshed",
@@ -88,7 +88,7 @@ def oauth(monkeypatch, tmp_path):
                 )
             nonce = state["nonce"]
             id_token = sign_id_token(form["client_id"][0], nonce)
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "access_token": state["access"],
@@ -99,10 +99,10 @@ def oauth(monkeypatch, tmp_path):
                 },
             )
         if str(request.url) == DISCOVERY["revocation_endpoint"]:
-            return httpx.Response(state["revoke_status"])
+            return httpx2.Response(state["revoke_status"])
         if request.url.path == "/v1/models":
             assert request.headers["authorization"] == f"Bearer {state['access']}"
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "models": [
@@ -127,7 +127,7 @@ def oauth(monkeypatch, tmp_path):
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     monkeypatch.setattr(
-        transport, "http", httpx.Client(transport=httpx.MockTransport(fake))
+        transport, "http", httpx2.Client(transport=httpx2.MockTransport(fake))
     )
     return TestClient(app.app), state
 

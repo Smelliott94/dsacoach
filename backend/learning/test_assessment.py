@@ -1,6 +1,6 @@
 import json
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -51,7 +51,7 @@ def session(monkeypatch, tmp_path):
     def fake(request):
         assert request.headers["authorization"] == "Bearer session-token"
         if request.url.path == "/v1/models":
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "models": [
@@ -69,7 +69,7 @@ def session(monkeypatch, tmp_path):
         if "text" in body:
             assert body["text"]["format"]["schema"]["additionalProperties"] is False
             if replies.get("unsupported"):
-                return httpx.Response(
+                return httpx2.Response(
                     400,
                     json={
                         "error": {
@@ -84,14 +84,14 @@ def session(monkeypatch, tmp_path):
                 and "JSON object matching this schema" in body["instructions"]
             )
         if "stream" in replies:
-            return httpx.Response(
+            return httpx2.Response(
                 200, text="data: " + json.dumps(replies["stream"]) + "\n\n"
             )
         calls.append((body["instructions"], json.loads(body["input"][0]["content"])))
         if replies.get("timeout"):
-            raise httpx.ReadTimeout("timeout")
+            raise httpx2.ReadTimeout("timeout")
         if "error" in replies:
-            return httpx.Response(replies["error"], json={"error": {"param": "model"}})
+            return httpx2.Response(replies["error"], json={"error": {"param": "model"}})
         part = {"type": "output_text", "text": json.dumps(replies["review"])}
         event = {
             "type": "response.completed",
@@ -100,7 +100,7 @@ def session(monkeypatch, tmp_path):
                 "output": [{"type": "message", "content": [part]}],
             },
         }
-        return httpx.Response(200, text="data: " + json.dumps(event) + "\n\n")
+        return httpx2.Response(200, text="data: " + json.dumps(event) + "\n\n")
 
     with accounts.profiles() as data:
         data["accounts"]["test"] = {
@@ -110,7 +110,7 @@ def session(monkeypatch, tmp_path):
         data["active"] = "test"
         accounts.save(data)
     monkeypatch.setattr(
-        transport, "http", httpx.Client(transport=httpx.MockTransport(fake))
+        transport, "http", httpx2.Client(transport=httpx2.MockTransport(fake))
     )
     return TestClient(app.app), replies, calls
 

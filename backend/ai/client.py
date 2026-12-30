@@ -4,7 +4,7 @@ import json
 from collections.abc import Iterable, Iterator
 from typing import Any
 
-import httpx
+import httpx2
 from fastapi import HTTPException
 from pydantic import BaseModel, ValidationError
 
@@ -40,7 +40,7 @@ def _parse_sse(text: str) -> Iterator[dict[str, Any]]:
                 yield event
 
 
-def _error_from_response(response: httpx.Response) -> tuple[str, str]:
+def _error_from_response(response: httpx2.Response) -> tuple[str, str]:
     try:
         body = response.json()
     except ValueError:
@@ -51,7 +51,7 @@ def _error_from_response(response: httpx.Response) -> tuple[str, str]:
     return str(error.get("code") or ""), str(error.get("param") or "")
 
 
-def _raise_for_status(response: httpx.Response) -> None:
+def _raise_for_status(response: httpx2.Response) -> None:
     status = response.status_code
     code, param = _error_from_response(response)
     if status == 401:
@@ -128,7 +128,7 @@ def _extract_output_text(events: Iterable[dict[str, Any]]) -> str:
     return text
 
 
-def _post_responses(access_token: str, body: dict) -> httpx.Response:
+def _post_responses(access_token: str, body: dict) -> httpx2.Response:
     try:
         return transport.http.post(
             f"{transport.API_BASE}/responses",
@@ -138,11 +138,11 @@ def _post_responses(access_token: str, body: dict) -> httpx.Response:
                 "Accept": "text/event-stream",
             },
         )
-    except httpx.TimeoutException as exc:
+    except httpx2.TimeoutException as exc:
         raise HTTPException(
             504, "Assessment timed out. Your local answer is still available."
         ) from exc
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         raise HTTPException(
             503,
             "OpenAI could not assess this answer. Check connectivity and ChatGPT sign-in or continue locally.",

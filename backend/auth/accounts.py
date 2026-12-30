@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 from fastapi import HTTPException
 from filelock import FileLock
 
@@ -173,11 +173,11 @@ def _refresh_account(data: dict[str, Any], account_id: str) -> dict[str, Any] | 
             },
             headers={"Accept": "application/json"},
         )
-    except httpx.TimeoutException as exc:
+    except httpx2.TimeoutException as exc:
         raise HTTPException(
             504, "Token refresh timed out. Check your connection and retry."
         ) from exc
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         raise HTTPException(
             503, "Could not refresh your ChatGPT session. Check your connection."
         ) from exc

@@ -7,7 +7,7 @@ from string import Template
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -204,7 +204,7 @@ def auth_callback(
         )
     except HTTPException as exc:
         return _callback_html("Sign-in failed", str(exc.detail), ok=False)
-    except (httpx.HTTPError, ValueError):
+    except (httpx2.HTTPError, ValueError):
         return _callback_html(
             "Sign-in failed",
             "Could not reach OpenAI to finish signing in. Check your connection and retry.",

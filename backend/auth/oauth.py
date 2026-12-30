@@ -4,7 +4,7 @@ import secrets
 import time
 from typing import Any
 
-import httpx
+import httpx2
 import jwt
 from fastapi import HTTPException
 from jwt import PyJWK
@@ -41,7 +41,7 @@ def discover() -> dict[str, Any]:
         response = transport.http.get(DISCOVERY_URL)
         response.raise_for_status()
         doc = response.json()
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx2.HTTPError, ValueError) as exc:
         raise HTTPException(
             503,
             "Could not reach OpenAI sign-in metadata. Check your internet connection.",
@@ -64,7 +64,7 @@ def _jwks(jwks_uri: str, force: bool = False) -> dict[str, Any]:
         response = transport.http.get(jwks_uri)
         response.raise_for_status()
         data = response.json()
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx2.HTTPError, ValueError) as exc:
         raise HTTPException(
             503, "Could not fetch OpenAI signing keys. Please retry."
         ) from exc
@@ -135,6 +135,6 @@ def revoke_token(refresh_token: str | None, client_id: str | None) -> bool:
                 },
             )
             return response.is_success
-    except (HTTPException, httpx.HTTPError):
+    except (HTTPException, httpx2.HTTPError):
         return False
     return False
