@@ -2,7 +2,7 @@
   import { isCodingStep } from "../../lib/model";
   import type { StudySession } from "../../session.svelte";
   let { session }: { session: StudySession } = $props();
-  const exercise = $derived(session.exercise);
+  const exercise = $derived(session.navigation.exercise);
 </script>
 
 {#if exercise.recall && !exercise.revealed && isCodingStep(exercise.step) && exercise.report}
@@ -38,8 +38,8 @@
     >  {row.input} → {row.got}{row.ok ? "" : " · expected " + row.want}</pre>
 {/each}
 {#if !exercise.recall && !exercise.done && exercise.verdict !== undefined}
-  <button class="primary" disabled={session.busy} onclick={session.submitCode}>
-    {exercise.step === 4 && !session.plan.due.length
+  <button class="primary" disabled={session.busy} onclick={session.practice.submitCode}>
+    {exercise.step === 4 && !session.progress.plan.due.length
       ? "Submit & finish"
       : "Submit & continue"} →
   </button>

@@ -18,12 +18,12 @@
   hidden
   title="Local Python runtime"
   src={runnerOrigin + "/frame.html"}
-  bind:this={session.frame}
+  bind:this={session.runner.frame}
 ></iframe>
 <Header {session} /><Sidebar {session} />
 <main>
   {#if session.notice}<p role="alert">{session.notice}</p>{/if}
-  {#if !session.course.length}
+  {#if !session.progress.course.length}
     {#if session.notice}
       <h2>Couldn’t open your workspace</h2>
       <p>Check that DSA Coach is running and can access your progress.</p>
@@ -33,21 +33,21 @@
         <Spinner />Opening your workspace…
       </h2>
     {/if}
-  {:else if session.page === "Today"}
+  {:else if session.navigation.page === "Today"}
     <Today {session} />
-  {:else if session.page === "Roadmap"}
+  {:else if session.navigation.page === "Roadmap"}
     <Roadmap {session} />
-  {:else if session.page === "Lessons"}
+  {:else if session.navigation.page === "Lessons"}
     <Lesson {session} />
-  {:else if session.page === "Progress"}
+  {:else if session.navigation.page === "Progress"}
     <Progress {session} />
-  {:else if session.page === "Interview"}
+  {:else if session.navigation.page === "Interview"}
     <InterviewRoom
-      course={session.course}
-      events={session.events}
-      interviews={session.interviews}
-      frame={session.frame}
-      persist={session.persist}
+      course={session.progress.course}
+      events={session.progress.events}
+      interviews={session.progress.interviews}
+      frame={session.runner.frame}
+      persist={session.progress.persist}
       bind:busy={session.busy}
       now={session.now}
     />

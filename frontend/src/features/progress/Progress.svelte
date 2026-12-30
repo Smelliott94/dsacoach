@@ -9,7 +9,7 @@
   let { session }: { session: StudySession } = $props();
   let weaknesses = $derived.by(() => {
     const counts = new Map<string, number>();
-    for (const e of session.events) {
+    for (const e of session.progress.events) {
       const w = e.assessment?.weakness;
       if (w && w !== "none") counts.set(w, (counts.get(w) ?? 0) + 1);
     }
@@ -17,15 +17,15 @@
   });
   let confusions = $derived.by(() => {
     const counts = new Map<string, number>();
-    for (const e of session.events)
+    for (const e of session.progress.events)
       if (
         e.step === 3 &&
         e.answer.includes(" — ") &&
         e.result === "miss" &&
-        e.answer.split(" — ")[0] !== session.lessonTitle(e.unit)
+        e.answer.split(" — ")[0] !== session.progress.lessonTitle(e.unit)
       ) {
         const label =
-          session.lessonTitle(e.unit) +
+          session.progress.lessonTitle(e.unit) +
           " mistaken for " +
           e.answer.split(" — ")[0];
         counts.set(label, (counts.get(label) ?? 0) + 1);
@@ -34,7 +34,7 @@
   });
   const results = $derived(
     [...new Set(skills)].map((skill) => {
-      const attempts = session.events.filter(
+      const attempts = session.progress.events.filter(
         (e) =>
           e.result !== "note" && !e.practiceOnly && skills[e.step] === skill,
       );
@@ -48,30 +48,30 @@
 </script>
 
 <header>
-  <h1>{session.page}</h1>
+  <h1>{session.navigation.page}</h1>
   <Backup {session} />
 </header>
 <section>
   <h2>Interview readiness</h2>
-  {#if session.readinessStats.recent.length}<strong>
+  {#if session.progress.readinessStats.recent.length}<strong>
       {Math.round(
-        (100 * session.readinessStats.passed) /
-          session.readinessStats.recent.length,
-      )}% · {session.readinessStats.passed} of {session.readinessStats.recent
+        (100 * session.progress.readinessStats.passed) /
+          session.progress.readinessStats.recent.length,
+      )}% · {session.progress.readinessStats.passed} of {session.progress.readinessStats.recent
         .length} independent solutions
     </strong>
     <p>
-      {session.readinessStats.topics} topics · Last 20 graded first attempts, including
+      {session.progress.readinessStats.topics} topics · Last 20 graded first attempts, including
       give-ups.
     </p>
-    {#each session.course as topic}
-      {#if session.readinessStats.recent.some((i) => i.unit === topic.id)}
+    {#each session.progress.course as topic}
+      {#if session.progress.readinessStats.recent.some((i) => i.unit === topic.id)}
         <div class="interview-row">
           <Concept id={topic.id} />{topic.title}
           <strong>
-            {session.readinessStats.recent.filter(
+            {session.progress.readinessStats.recent.filter(
               (i) => i.unit === topic.id && success(i.attempts[0]),
-            ).length} / {session.readinessStats.recent.filter(
+            ).length} / {session.progress.readinessStats.recent.filter(
               (i) => i.unit === topic.id,
             ).length}
           </strong>
@@ -79,14 +79,14 @@
       {/if}
     {/each}
   {:else}<p>Complete a fresh interview to see your score.</p>{/if}
-  <button onclick={() => session.go("Interview")}>Interview practice</button>
+  <button onclick={() => session.navigation.go("Interview")}>Interview practice</button>
 </section>
 <h2>Review schedule</h2>
 <ReviewCalendar
-  reviews={session.plan.reviews}
-  course={session.course}
+  reviews={session.progress.plan.reviews}
+  course={session.progress.course}
   now={session.now}
-  open={(topic, stage) => session.go("Practice", topic, stage)}
+  open={(topic, stage) => session.navigation.go("Practice", topic, stage)}
 />
 <section>
   <h2>Independent recall</h2>
@@ -98,7 +98,7 @@
     <progress max={total || 1} value={passed}></progress>
   {/each}
   <p>
-    {session.plan.mastered} concepts mastered after a 30-day recall check on every
+    {session.progress.plan.mastered} concepts mastered after a 30-day recall check on every
     exercise.
   </p>
 </section>

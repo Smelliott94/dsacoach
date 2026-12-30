@@ -9,11 +9,11 @@
   let { session }: { session: StudySession } = $props();
   let historyReview = $state<Attempt>();
   let filter = $derived(
-    session.events
+    session.progress.events
       .filter((e) =>
-        (session.lessonTitle(e.unit) + e.answer + e.result)
+        (session.progress.lessonTitle(e.unit) + e.answer + e.result)
           .toLowerCase()
-          .includes(session.search.toLowerCase()),
+          .includes(session.navigation.search.toLowerCase()),
       )
       .reverse(),
   );
@@ -31,21 +31,21 @@
 <input
   data-search
   placeholder="Search notes, answers or topics…"
-  bind:value={session.search}
+  bind:value={session.navigation.search}
 />
 {#each filter as e (e)}<details
     ontoggle={(event) => {
       if (event.currentTarget.open)
-        session.openSubmission(e, session.events.indexOf(e));
+        session.runner.openSubmission(e, session.progress.events.indexOf(e));
     }}
   >
     <summary>
-      <Concept id={e.unit} />{session.lessonTitle(e.unit)} · {steps[e.step]} · {e.result}
+      <Concept id={e.unit} />{session.progress.lessonTitle(e.unit)} · {steps[e.step]} · {e.result}
       · {new Date(e.time).toLocaleString()}
     </summary>
-    {#if e.step === 1 && e.traceIndex !== undefined && session.byId[e.unit]?.checkpoint.cases[e.traceIndex]}
-      <p>{session.byId[e.unit].checkpoint.question}</p>
-      <pre>{session.byId[e.unit].checkpoint.cases[
+    {#if e.step === 1 && e.traceIndex !== undefined && session.progress.byId[e.unit]?.checkpoint.cases[e.traceIndex]}
+      <p>{session.progress.byId[e.unit].checkpoint.question}</p>
+      <pre>{session.progress.byId[e.unit].checkpoint.cases[
           e.traceIndex
         ].code.trimEnd()}</pre>
     {/if}
@@ -54,15 +54,15 @@
           ? " · AI suggested " + e.suggestion
           : ""}{e.practiceOnly ? " · Practice only" : ""}
       </p>{/if}
-    <pre>{#if e.result !== "note" && isCodingStep(e.step)}{#if session.historyCode[session.events.indexOf(e)] !== undefined}{session
-            .historyCode[session.events.indexOf(e)]}{:else}<Spinner
+    <pre>{#if e.result !== "note" && isCodingStep(e.step)}{#if session.runner.historyCode[session.progress.events.indexOf(e)] !== undefined}{session
+            .runner.historyCode[session.progress.events.indexOf(e)]}{:else}<Spinner
           />Formatting…{/if}{:else}{e.answer}{/if}</pre>
     {#if e.assessment}<Feedback
         review={e.assessment}
         step={e.step}
         advisory={isCodingStep(e.step)}
       />{/if}
-    {#if session.byId[e.unit] && canGrade(e)}
+    {#if session.progress.byId[e.unit] && canGrade(e)}
       {#if historyReview === e}
         <Assess
           unit={e.unit}
@@ -82,8 +82,8 @@
         </button>
       {/if}
     {/if}
-    {#if session.byId[e.unit]}<button
-        onclick={() => session.go("Practice", e.unit, e.step)}
+    {#if session.progress.byId[e.unit]}<button
+        onclick={() => session.navigation.go("Practice", e.unit, e.step)}
       >
         Try again
       </button>{/if}

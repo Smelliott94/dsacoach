@@ -5,15 +5,15 @@
 </script>
 
 <div>
-  {#if session.backupTask}<span role="status">
+  {#if session.backup.backupTask}<span role="status">
       <Spinner />
-      {session.backupTask}
+      {session.backup.backupTask}
     </span>{/if}
-  <button disabled={!!session.backupTask} onclick={session.download}>
+  <button disabled={!!session.backup.backupTask} onclick={session.backup.download}>
     Export
   </button>
   <button
-    disabled={!!session.backupTask}
+    disabled={!!session.backup.backupTask}
     onclick={() => document.getElementById("file")?.click()}
   >
     Restore
@@ -22,6 +22,6 @@
     id="file"
     type="file"
     accept=".json"
-    onchange={(e) => session.restore(e.currentTarget.files?.[0])}
+    onchange={(e) => session.backup.restore(e.currentTarget.files?.[0])}
   />
 </div>

@@ -12,7 +12,7 @@
   let { session }: { session: StudySession } = $props();
   const trail = new URL("../../assets/trail.svg", import.meta.url).href;
   let today = $derived(
-    session.events.filter(
+    session.progress.events.filter(
       (e) =>
         e.result !== "note" &&
         new Date(e.time).toDateString() ===
@@ -22,7 +22,7 @@
 </script>
 
 <header>
-  <h1>{session.page}</h1>
+  <h1>{session.navigation.page}</h1>
   <span>
     {new Date(session.now).toLocaleDateString(undefined, {
       weekday: "long",
@@ -33,53 +33,53 @@
 </header>
 <section class="hero">
   <img src={trail} alt="" />
-  {#if session.target}
+  {#if session.progress.target}
     <small>
-      {session.plan.due.length ? "DUE FOR REVIEW" : "YOUR NEXT SESSION"}
+      {session.progress.plan.due.length ? "DUE FOR REVIEW" : "YOUR NEXT SESSION"}
     </small>
     <h2>
-      {session.target.step === 3
+      {session.progress.target.step === 3
         ? "Mystery pattern"
-        : session.byId[session.target.unit].title}
+        : session.progress.byId[session.progress.target.unit].title}
     </h2>
     <p>
-      {session.target.step === 3
+      {session.progress.target.step === 3
         ? "Mixed practice"
-        : session.byId[session.target.unit].phase} · {steps[
-        session.target.step
+        : session.progress.byId[session.progress.target.unit].phase} · {steps[
+        session.progress.target.step
       ]} · 20–30 min
     </p>
-    <button class="primary" data-key="resume" onclick={session.resume}>
-      {session.events.length ? "Continue session" : "Start session"}
+    <button class="primary" data-key="resume" onclick={session.navigation.resume}>
+      {session.progress.events.length ? "Continue session" : "Start session"}
       <ArrowRight size={16} aria-hidden="true" />
       <kbd aria-hidden="true">Enter</kbd>
     </button>
-    {#if session.target.step !== 3}<KnownButton
-        index={session.target.unit}
+    {#if session.progress.target.step !== 3}<KnownButton
+        index={session.progress.target.unit}
         {session}
       />{/if}
   {:else}
     <h2>All concepts marked as known</h2>
     <p>Open a lesson in Roadmap to resume reviews.</p>
-    <button class="primary" onclick={() => session.go("Roadmap")}>
+    <button class="primary" onclick={() => session.navigation.go("Roadmap")}>
       View roadmap →
     </button>
   {/if}
 </section>
-{#if session.readinessStats.due.length}<section>
+{#if session.progress.readinessStats.due.length}<section>
     <h2>Interview follow-up</h2>
-    <p>{session.readinessStats.due.length} topics ready for a fresh problem.</p>
-    <button onclick={() => session.go("Interview")}>
+    <p>{session.progress.readinessStats.due.length} topics ready for a fresh problem.</p>
+    <button onclick={() => session.navigation.go("Interview")}>
       Open interview practice
     </button>
   </section>{/if}
 <div class="metrics">
-  {#each [{ Icon: Check, count: today.length, label: "Attempts today" }, { Icon: RefreshCw, count: session.plan.due.length, label: "Reviews due" }, { Icon: Star, count: session.plan.mastered, label: "Concepts mastered" }] as { Icon, count, label }, i}
+  {#each [{ Icon: Check, count: today.length, label: "Attempts today" }, { Icon: RefreshCw, count: session.progress.plan.due.length, label: "Reviews due" }, { Icon: Star, count: session.progress.plan.mastered, label: "Concepts mastered" }] as { Icon, count, label }, i}
     <button
       onclick={() =>
-        i === 1 && session.plan.due.length && session.target
-          ? session.go("Practice", session.target.unit, session.target.step)
-          : session.go("Progress")}
+        i === 1 && session.progress.plan.due.length && session.progress.target
+          ? session.navigation.go("Practice", session.progress.target.unit, session.progress.target.step)
+          : session.navigation.go("Progress")}
     >
       <span class={"badge c" + i}>
         <Icon size={24} aria-hidden="true" />
@@ -88,10 +88,10 @@
     </button>
   {/each}
 </div>
-{#if session.target}
+{#if session.progress.target}
   <header>
     <h2>Session plan</h2>
-    <button class="link" onclick={() => session.go("Roadmap")}>
+    <button class="link" onclick={() => session.navigation.go("Roadmap")}>
       View roadmap →
     </button>
   </header>
@@ -99,15 +99,15 @@
     {#each steps as name, i}
       <button
         onclick={() =>
-          session.target &&
-          session.go(i === 0 ? "Lessons" : "Practice", session.target.unit, i)}
+          session.progress.target &&
+          session.navigation.go(i === 0 ? "Lessons" : "Practice", session.progress.target.unit, i)}
       >
         <b
-          class={session.plan.byId[session.target.unit][i].passed
+          class={session.progress.plan.byId[session.progress.target.unit][i].passed
             ? "check"
             : ""}
         >
-          {#if session.plan.byId[session.target.unit][i].passed}<Check
+          {#if session.progress.plan.byId[session.progress.target.unit][i].passed}<Check
               size={17}
               strokeWidth={2.6}
               aria-label="Completed"

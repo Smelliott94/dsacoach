@@ -6,7 +6,7 @@
   import Feedback from "../assessment/Feedback.svelte";
   import type { StudySession } from "../../session.svelte";
   let { session }: { session: StudySession } = $props();
-  const exercise = $derived(session.exercise);
+  const exercise = $derived(session.navigation.exercise);
 </script>
 
 {#if !exercise.done && !exercise.revealed}
@@ -16,10 +16,10 @@
         disabled={session.busy}
         data-key={isCodingStep(exercise.step) ? undefined : "submit"}
         onclick={() => {
-          if (session.deadline && !session.remaining) exercise.supported = true;
-          session.deadline = 0;
+          if (session.navigation.deadline && !session.navigation.remaining) exercise.supported = true;
+          session.navigation.deadline = 0;
           exercise.revealed = true;
-          session.clearDraft();
+          session.practice.clearDraft();
         }}
       >
         Reveal answer
@@ -35,10 +35,10 @@
           exercise.step === 0
             ? (exercise.revealed = true)
             : exercise.step === 1
-              ? session.grade(session.matchesTrace())
+              ? session.practice.grade(session.practice.matchesTrace())
               : exercise.step === 3
-                ? session.grade(exercise.choice === session.unit.title)
-                : session.run()}
+                ? session.practice.grade(exercise.choice === session.practice.unit.title)
+                : session.runner.run()}
       >
         {#if session.busy}<Spinner />{/if}{session.busy
           ? "Working…"
@@ -53,7 +53,7 @@
     {#if isCodingStep(exercise.step)}<button
         disabled={session.busy}
         data-key="format"
-        onclick={session.formatDraft}
+        onclick={session.runner.formatDraft}
       >
         Format with Ruff <kbd aria-hidden="true">{commands.format}</kbd>
       </button>{/if}
@@ -69,13 +69,13 @@
 {/if}
 {#if !exercise.recall && ((!exercise.revealed && !exercise.draftGrade) || (exercise.done && exercise.current && !exercise.current.assessment))}
   {#key exercise}<Assess
-      unit={session.id}
+      unit={session.navigation.id}
       step={exercise.step}
       answer={exercise.answer}
       choice={exercise.choice}
       assisted={exercise.supported ||
         exercise.hint > 0 ||
-        (!!session.deadline && !session.remaining)}
+        (!!session.navigation.deadline && !session.navigation.remaining)}
       bind:busy={session.busy}
       previous={exercise.current}
       traceIndex={exercise.traceIndex}
@@ -88,7 +88,7 @@
         };
         if (exercise.verdict !== true) exercise.supported = true;
       }}
-      onreview={session.reviewed}
+      onreview={session.practice.reviewed}
     />{/key}
 {/if}
 {#if !exercise.done && exercise.draftGrade}
@@ -103,7 +103,7 @@
   />
   {#if exercise.step === 0 || exercise.step === 3}
     <div class="actions">
-      <button onclick={session.revise} disabled={session.busy}>
+      <button onclick={session.navigation.revise} disabled={session.busy}>
         Revise answer
       </button>
       <button
@@ -115,10 +115,10 @@
   {/if}
 {/if}
 {#if exercise.step === 1 && exercise.hint > 0 && !exercise.revealed}<p>
-    {session.unit.checkpoint.hint}
+    {session.practice.unit.checkpoint.hint}
   </p>
 {:else if exercise.step !== 1 && exercise.hint > 0}<p>
-    Think about {session.unit.phase.toLowerCase()}. Target {session.unit.cost}.
+    Think about {session.practice.unit.phase.toLowerCase()}. Target {session.practice.unit.cost}.
   </p>{/if}
-{#if exercise.hint > 1}<p>{session.unit.lesson}</p>{/if}
-{#if exercise.hint === 3}<pre>{session.problem.code}</pre>{/if}
+{#if exercise.hint > 1}<p>{session.practice.unit.lesson}</p>{/if}
+{#if exercise.hint === 3}<pre>{session.practice.problem.code}</pre>{/if}

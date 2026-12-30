@@ -6,37 +6,37 @@
   import Editor from "../../components/Editor.svelte";
   import type { StudySession } from "../../session.svelte";
   let { session }: { session: StudySession } = $props();
-  const exercise = $derived(session.exercise);
+  const exercise = $derived(session.navigation.exercise);
 </script>
 
 <div class="topic-heading">
   <small>
     {exercise.step === 3 && !exercise.revealed
       ? "MIXED PATTERNS"
-      : session.unit.title} · {steps[exercise.step]}
+      : session.practice.unit.title} · {steps[exercise.step]}
   </small>
   {#if exercise.step !== 3 || exercise.revealed}<Concept
-      id={session.id}
+      id={session.navigation.id}
       large
     />{/if}
 </div>
 {#if exercise.step === 0}
-  <h2>{session.unit.explain.title}</h2>
-  <p>{session.unit.explain.example}</p>
-  <p>{session.unit.explain.instructions}</p>
+  <h2>{session.practice.unit.explain.title}</h2>
+  <p>{session.practice.unit.explain.example}</p>
+  <p>{session.practice.unit.explain.instructions}</p>
 {:else if exercise.step === 1}
-  <h2>{session.unit.checkpoint.question}</h2>
-  <pre>{session.traceCase.code.trimEnd()}</pre>
-  {#if Array.isArray(session.traceCase.answer)}<p>
+  <h2>{session.practice.unit.checkpoint.question}</h2>
+  <pre>{session.practice.traceCase.code.trimEnd()}</pre>
+  {#if Array.isArray(session.practice.traceCase.answer)}<p>
       Enter a Python list in square brackets.
     </p>{/if}
 {:else}
   <h2>
-    {exercise.step === 3 ? session.unit.recognition : session.problem.prompt}
+    {exercise.step === 3 ? session.practice.unit.recognition : session.practice.problem.prompt}
   </h2>
 {/if}
 {#if exercise.pendingDraft && !exercise.revealed && !exercise.choice && exercise.answer === starter(exercise.step)}<button
-    onclick={session.resumeDraft}
+    onclick={session.practice.resumeDraft}
   >
     Resume saved draft
   </button>{/if}
@@ -57,7 +57,7 @@
       </button>{/each}
   </div>
 {:else if isCodingStep(exercise.step)}
-  <WorkedExamples task={session.problem} />
+  <WorkedExamples task={session.practice.problem} />
   {#if exercise.revealed}<pre>{exercise.current?.answer ??
         exercise.answer}</pre>{:else}<div inert={session.busy}>
       {#key exercise}<Editor bind:value={exercise.answer} />{/key}

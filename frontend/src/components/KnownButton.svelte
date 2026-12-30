@@ -5,10 +5,10 @@
 
 <button
   disabled={session.busy}
-  onclick={() => session.toggleKnown(index)}
-  title={session.known.includes(index)
+  onclick={() => session.progress.toggleKnown(index)}
+  title={session.progress.known.includes(index)
     ? "Include this concept in practice again"
     : "Skip all exercises for this concept in scheduled practice and challenges"}
 >
-  {session.known.includes(index) ? "Resume reviews" : "Mark as known"}
+  {session.progress.known.includes(index) ? "Resume reviews" : "Mark as known"}
 </button>

@@ -17,7 +17,7 @@
       /><circle cx="30" cy="8" r="3" fill="#ffc568" />
     </svg><span>DSA Coach</span>
   </div>
-  {#if session.busy || session.backupTask || (!session.course.length && !session.notice)}
+  {#if session.busy || session.backup.backupTask || (!session.progress.course.length && !session.notice)}
     <div class="loading-rail" aria-hidden="true"></div>
   {/if}
   <Shortcuts />

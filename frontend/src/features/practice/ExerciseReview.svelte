@@ -7,7 +7,7 @@
   import KnownButton from "../../components/KnownButton.svelte";
   import type { StudySession } from "../../session.svelte";
   let { session }: { session: StudySession } = $props();
-  const exercise = $derived(session.exercise);
+  const exercise = $derived(session.navigation.exercise);
 </script>
 
 {#if exercise.revealed}
@@ -22,7 +22,7 @@
         bind:value={exercise.cardText}></textarea>
       <button
         disabled={session.busy || !exercise.cardText.trim()}
-        onclick={session.saveCard}
+        onclick={session.practice.saveCard}
       >
         Save card
       </button>
@@ -33,13 +33,13 @@
         Cancel
       </button>
     {:else}
-      {#if session.card}<pre>{session.card}</pre>{:else}<p>
+      {#if session.practice.card}<pre>{session.practice.card}</pre>{:else}<p>
           No previous written answer.
         </p>{/if}
       <button
         onclick={() => {
           exercise.cardText =
-            session.card ||
+            session.practice.card ||
             (exercise.answer === starter(exercise.step) ? "" : exercise.answer);
           exercise.editing = true;
         }}
@@ -48,7 +48,7 @@
       </button>
     {/if}
     <h3>Reference answer</h3>
-    {#if isCodingStep(exercise.step)}<pre>{session.problem.code}</pre>{/if}
+    {#if isCodingStep(exercise.step)}<pre>{session.practice.problem.code}</pre>{/if}
   {/if}
   {#if exercise.done}<h2>
       {exercise.current?.practiceOnly
@@ -65,25 +65,25 @@
     </h2>
     <p>
       {exercise.current?.practiceOnly ? "Schedule unchanged" : "Next review"} · {new Date(
-        session.plan.byId[session.id][exercise.step].due,
+        session.progress.plan.byId[session.navigation.id][exercise.step].due,
       ).toLocaleDateString()}
     </p>{/if}
   {#if exercise.step === 1}
-    <pre>Expected {py(session.traceCase.answer)}</pre>
-    <p>{session.unit.checkpoint.why}</p>
+    <pre>Expected {py(session.practice.traceCase.answer)}</pre>
+    <p>{session.practice.unit.checkpoint.why}</p>
   {:else if exercise.recall || !exercise.current?.assessment || exercise.showReference || isCodingStep(exercise.step)}
-    <h3>{session.unit.title}</h3>
-    <p>{session.unit.lesson}</p>
-    <strong>{session.unit.cost}</strong>
-    {#if exercise.step === 3 && exercise.choice && exercise.choice !== session.unit.title}<p>
-        Compare with {exercise.choice} — {session.course.find(
+    <h3>{session.practice.unit.title}</h3>
+    <p>{session.practice.unit.lesson}</p>
+    <strong>{session.practice.unit.cost}</strong>
+    {#if exercise.step === 3 && exercise.choice && exercise.choice !== session.practice.unit.title}<p>
+        Compare with {exercise.choice} — {session.progress.course.find(
           (u) => u.title === exercise.choice,
         )?.lesson}
       </p>{/if}
   {/if}
   {#if exercise.recall && !exercise.done}
     {#key exercise}<Recall
-        unit={session.id}
+        unit={session.navigation.id}
         step={exercise.step}
         traceIndex={exercise.traceIndex}
         answer={exercise.answer}
@@ -92,25 +92,25 @@
         failed={exercise.failed}
         assisted={exercise.supported ||
           exercise.hint > 0 ||
-          !!(session.deadline && !session.remaining)}
+          !!(session.navigation.deadline && !session.navigation.remaining)}
         incorrect={(exercise.step === 1 &&
           !!exercise.answer.trim() &&
-          !session.matchesTrace()) ||
+          !session.practice.matchesTrace()) ||
           (exercise.step === 3 &&
             !!exercise.choice &&
-            exercise.choice !== session.unit.title)}
+            exercise.choice !== session.practice.unit.title)}
         bind:busy={session.busy}
-        save={session.saveReview}
+        save={session.practice.saveReview}
       />{/key}
   {:else if exercise.step === 0 && !exercise.done}<p>
       Did you describe a use case, how each step preserves your guarantee, and
       the time and space costs?
     </p>
-    <button disabled={session.busy} onclick={() => session.grade(true)}>
+    <button disabled={session.busy} onclick={() => session.practice.grade(true)}>
       Yes, all three
     </button><button
       disabled={session.busy}
-      onclick={() => session.grade(false)}
+      onclick={() => session.practice.grade(false)}
     >
       Needs review
     </button>{/if}
@@ -118,9 +118,9 @@
     {#if isCodingStep(exercise.step)}<details>
         <summary>
           Reference solution & walkthrough
-        </summary>{#key exercise}<Trace problem={session.problem} />{/key}
+        </summary>{#key exercise}<Trace problem={session.practice.problem} />{/key}
       </details>{/if}
-    {#if session.reviewNotes.length}
+    {#if session.practice.reviewNotes.length}
       {#snippet journalEntry(entry: Attempt)}
         <div class="review-note">
           <strong>
@@ -129,12 +129,12 @@
           <p>{entry.answer}</p>
         </div>
       {/snippet}
-      <h3>Your notes on {session.unit.title}</h3>
-      {@render journalEntry(session.reviewNotes[0])}
-      {#if session.reviewNotes.length > 1}
+      <h3>Your notes on {session.practice.unit.title}</h3>
+      {@render journalEntry(session.practice.reviewNotes[0])}
+      {#if session.practice.reviewNotes.length > 1}
         <details>
-          <summary>Earlier notes ({session.reviewNotes.length - 1})</summary>
-          {#each session.reviewNotes.slice(1) as entry}
+          <summary>Earlier notes ({session.practice.reviewNotes.length - 1})</summary>
+          {#each session.practice.reviewNotes.slice(1) as entry}
             {@render journalEntry(entry)}
           {/each}
         </details>
@@ -145,25 +145,25 @@
         class="primary"
         data-key="submit"
         disabled={session.busy}
-        onclick={session.advance}
+        onclick={session.navigation.advance}
       >
-        {session.known.includes(session.id) || exercise.current?.practiceOnly
+        {session.progress.known.includes(session.navigation.id) || exercise.current?.practiceOnly
           ? "Finish session"
-          : session.mixed
+          : session.navigation.mixed
             ? "Next challenge"
-            : session.plan.due.length
+            : session.progress.plan.due.length
               ? "Next review"
               : exercise.step < 4
                 ? "Continue"
                 : "Finish session"} →
         <kbd aria-hidden="true">{commands.submit}</kbd>
       </button>
-      {#if exercise.step === 3}<KnownButton index={session.id} {session} />{/if}
+      {#if exercise.step === 3}<KnownButton index={session.navigation.id} {session} />{/if}
       {#if !exercise.current?.assessment || isCodingStep(exercise.step)}<button
           disabled={session.busy}
           onclick={() => {
             const old = exercise.answer;
-            if (!session.go(session.page, session.id, exercise.step, true))
+            if (!session.navigation.go(session.navigation.page, session.navigation.id, exercise.step, true))
               return;
             exercise.hint = 1;
             if (isCodingStep(exercise.step)) exercise.answer = old;
@@ -171,8 +171,8 @@
         >
           Retry with support
         </button>{/if}
-      {#if session.mixed}<button
-          onclick={() => session.go("Practice", session.id, 4)}
+      {#if session.navigation.mixed}<button
+          onclick={() => session.navigation.go("Practice", session.navigation.id, 4)}
         >
           Try a related coding problem
         </button>{/if}
@@ -184,7 +184,7 @@
       bind:value={exercise.note}></textarea><button
       data-key="save"
       disabled={!exercise.note.trim() || session.busy}
-      onclick={() => session.log("note", exercise.note)}
+      onclick={() => session.practice.log("note", exercise.note)}
     >
       Save note <kbd aria-hidden="true">{commands.submit}</kbd>
     </button>
