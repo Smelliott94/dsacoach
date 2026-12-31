@@ -4,7 +4,7 @@ DSA Coach runs on your computer. Work through a Python algorithm, trace a soluti
 
 ## Start the app
 
-Install [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22 or newer and npm 10 or newer. If you already have a copy of the project, skip the first two commands.
+Install [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 24+, and npm 10 or newer. If you already have a copy of the project, skip the first two commands.
 
 ```sh
 git clone https://github.com/Smelliott94/dsacoach.git

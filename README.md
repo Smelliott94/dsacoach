@@ -4,7 +4,7 @@ Practice Python data structures and algorithms with step-by-step walkthroughs, s
 
 ## Quick start
 
-Install [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22+ and npm 10+. From the project root, run
+Install [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 24+, and npm 10+. From the project root, run
 
 ```sh
 npm run setup
